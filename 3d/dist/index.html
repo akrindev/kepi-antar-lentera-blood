@@ -187,6 +187,9 @@ const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v/l); };
 
+function ortho(l, r, b, t, near, far) {
+  return new Float32Array([2/(r-l),0,0,0, 0,2/(t-b),0,0, 0,0,1/(near-far),0, -(r+l)/(r-l),-(t+b)/(t-b),near/(near-far),1]);
+}
 function geometry(kind) {
   const pos = [], nor = [], idx = [];
   const push = (p, n) => { pos.push(...p); nor.push(...norm(n)); return pos.length/3 - 1; };
@@ -266,8 +269,11 @@ struct Uniforms {
   viewProj: mat4x4<f32>,
   camera: vec4<f32>,
   lantern: vec4<f32>,
+  lightViewProj: mat4x4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
+@group(0) @binding(1) var shadowMap: texture_depth_2d;
+@group(0) @binding(2) var shadowSampler: sampler_comparison;
 struct VSIn {
   @location(0) pos: vec3<f32>,
   @location(1) normal: vec3<f32>,
@@ -281,6 +287,7 @@ struct VSOut {
   @location(1) normal: vec3<f32>,
   @location(2) color: vec3<f32>,
   @location(3) emissive: f32,
+  @location(4) shadowPos: vec3<f32>,
 };
 @vertex fn vsMain(v: VSIn) -> VSOut {
   let scale = vec3<f32>(v.i0.w, v.i1.x, v.i1.y);
@@ -298,6 +305,8 @@ struct VSOut {
   out.normal = n;
   out.color = vec3<f32>(v.i1.w, v.i2.x, v.i2.y);
   out.emissive = v.i2.z;
+  let lp = u.lightViewProj * vec4<f32>(world, 1.0);
+  out.shadowPos = vec3<f32>(lp.xy * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5), lp.z);
   return out;
 }
 fn hash21(p: vec2<f32>) -> f32 {
@@ -309,6 +318,28 @@ fn noise2(p: vec2<f32>) -> f32 {
   let u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash21(i), hash21(i + vec2<f32>(1.0, 0.0)), u.x),
              mix(hash21(i + vec2<f32>(0.0, 1.0)), hash21(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+@vertex fn vsShadow(v: VSIn) -> @builtin(position) vec4<f32> {
+  let scale = vec3<f32>(v.i0.w, v.i1.x, v.i1.y);
+  let rot = v.i1.z;
+  let c = cos(rot);
+  let s = sin(rot);
+  let local = v.pos * scale;
+  let rotated = vec3<f32>(local.x * c + local.z * s, local.y, -local.x * s + local.z * c);
+  return u.lightViewProj * vec4<f32>(v.i0.xyz + rotated, 1.0);
+}
+fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
+  let inside = step(0.0, pos.x) * step(pos.x, 1.0) * step(0.0, pos.y) * step(pos.y, 1.0) * step(pos.z, 1.0);
+  let uv = clamp(pos.xy, vec2<f32>(0.001), vec2<f32>(0.999));
+  let bias = max(0.0012 * (1.0 - nDotL), 0.00035);
+  let texel = 1.0 / 2048.0;
+  var sum = 0.0;
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      sum += textureSampleCompare(shadowMap, shadowSampler, uv + vec2<f32>(f32(dx), f32(dy)) * texel * 1.6, pos.z - bias);
+    }
+  }
+  return mix(1.0, mix(0.28, 1.0, sum / 9.0), inside);
 }
 @fragment fn fsMain(v: VSOut) -> @location(0) vec4<f32> {
   // procedural surface detail: two noise octaves perturb the normal like a normal map
@@ -326,24 +357,39 @@ fn noise2(p: vec2<f32>) -> f32 {
   let lanternLight = max(dot(n, lanternDir), 0.0) * 3.2 / (1.0 + lanternDist * lanternDist * 0.045);
   let viewDir = normalize(u.camera.xyz - v.world);
   let halfDir = normalize(moonDir + viewDir);
-  let spec = pow(max(dot(n, halfDir), 0.0), 64.0) * 0.35;
+  let rough = clamp(0.62 - detail * 0.38 + grain * 0.18, 0.18, 0.92);
+  let specPower = mix(180.0, 14.0, rough);
+  let spec = pow(max(dot(n, halfDir), 0.0), specPower) * mix(0.85, 0.10, rough);
+  let shadow = shadowFactor(v.shadowPos, max(dot(n, moonDir), 0.0));
+  let contact = clamp(0.55 + v.world.y * 0.35, 0.55, 1.0);
   let fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
   let albedo = v.color * (0.82 + detail * 0.36) * (0.94 + grain * 0.12);
-  var color = albedo * (skyAmbient + diffuse * vec3<f32>(0.72, 0.80, 0.95));
+  var color = albedo * (skyAmbient * contact + diffuse * shadow * vec3<f32>(0.78, 0.86, 1.0));
   color += albedo * lanternLight * vec3<f32>(1.0, 0.72, 0.34);
+  // warm subsurface-style wrap so thin/organic shapes do not go dead black
+  color += albedo * vec3<f32>(0.55, 0.22, 0.10) * pow(clamp((dot(n, lanternDir) + 0.7) / 1.7, 0.0, 1.0), 3.0) * 0.35 / (1.0 + lanternDist * 0.08);
   color += v.color * v.emissive;
-  color += vec3<f32>(spec);
+  color += vec3<f32>(spec) * shadow;
+  // lantern glitter path on low, flat surfaces (wet sand / water)
+  let flatness = smoothstep(0.75, 0.98, n.y) * smoothstep(2.2, 0.4, v.world.y);
+  let glitter = pow(noise2(v.world.xz * 7.0 + vec2<f32>(u.camera.w * 0.7, -u.camera.w * 0.5)), 6.0);
+  color += vec3<f32>(1.0, 0.70, 0.32) * flatness * glitter * 1.4 / (1.0 + lanternDist * lanternDist * 0.02);
   color += vec3<f32>(0.35, 0.55, 0.85) * fresnel * 0.16;
   // height fog with a warm horizon band
   let dist = length(u.camera.xyz - v.world);
   let fog = smoothstep(70.0, 210.0, dist);
   let fogColor = mix(vec3<f32>(0.05, 0.16, 0.34), vec3<f32>(0.42, 0.36, 0.52), clamp(1.0 - v.world.y * 0.05, 0.0, 1.0) * 0.45);
   color = mix(color, fogColor, fog * 0.78);
-  // filmic-ish tone curve and saturation lift
-  color = color / (color + vec3<f32>(0.72)) * 1.55;
+  // ACES filmic tonemap with exposure, then gentle saturation
+  color *= 1.18;
+  color = clamp((color * (2.51 * color + vec3<f32>(0.03))) / (color * (2.43 * color + vec3<f32>(0.59)) + vec3<f32>(0.14)), vec3<f32>(0.0), vec3<f32>(1.0));
   let luma = dot(color, vec3<f32>(0.299, 0.587, 0.114));
-  color = mix(vec3<f32>(luma), color, 1.14);
-  color = pow(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(0.94));
+  color = mix(vec3<f32>(luma), color, 1.10);
+  // vignette from screen position (resolution-independent via distance to center in a 16:9-ish space)
+  let uv = v.clip.xy / vec2<f32>(1280.0, 720.0);
+  let vig = smoothstep(1.25, 0.45, length((uv - vec2<f32>(0.5)) * vec2<f32>(1.15, 1.0)));
+  color *= mix(0.82, 1.0, vig);
+  color += (hash21(v.clip.xy + fract(u.camera.w) * 371.0) - 0.5) * 0.012;
   return vec4<f32>(color, 1.0);
 }`;
 
@@ -390,13 +436,23 @@ async function start() {
   const compilation = await module.getCompilationInfo();
   const shaderErrors = compilation.messages.filter(m => m.type === 'error');
   if (shaderErrors.length) throw new Error(shaderErrors.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join('\n'));
-  const uniformBuffer = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const uniformBuffer = device.createBuffer({ size: 160, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const shadowTexture = device.createTexture({ size: [2048, 2048], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const shadowSampler = device.createSampler({ compare: 'less' });
   const bindGroupLayout = device.createBindGroupLayout({
-    entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }]
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+      { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } }
+    ]
   });
   const bindGroup = device.createBindGroup({
     layout: bindGroupLayout,
-    entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+    entries: [
+      { binding: 0, resource: { buffer: uniformBuffer } },
+      { binding: 1, resource: shadowTexture.createView() },
+      { binding: 2, resource: shadowSampler }
+    ]
   });
   const pipeline = device.createRenderPipeline({
     layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
@@ -416,7 +472,34 @@ async function start() {
     },
     fragment: { module, entryPoint: 'fsMain', targets: [{ format }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' },
-    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+    multisample: { count: 4 }
+  });
+  const shadowBindGroupLayout = device.createBindGroupLayout({
+    entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }]
+  });
+  const shadowBindGroup = device.createBindGroup({
+    layout: shadowBindGroupLayout,
+    entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+  });
+  const shadowPipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [shadowBindGroupLayout] }),
+    vertex: {
+      module, entryPoint: 'vsShadow',
+      buffers: [
+        { arrayStride: 24, attributes: [
+          { shaderLocation: 0, offset: 0, format: 'float32x3' },
+          { shaderLocation: 1, offset: 12, format: 'float32x3' }
+        ]},
+        { arrayStride: 48, stepMode: 'instance', attributes: [
+          { shaderLocation: 2, offset: 0, format: 'float32x4' },
+          { shaderLocation: 3, offset: 16, format: 'float32x4' },
+          { shaderLocation: 4, offset: 32, format: 'float32x4' }
+        ]}
+      ]
+    },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' }
   });
 
   const kinds = ['spheres','boxes','cones','cylinders','stars'];
@@ -433,6 +516,7 @@ async function start() {
   }
 
   let depthTexture = null;
+  let msaaTexture = null;
   let qaTexture = null;
   let qaDone = false;
   function resize() {
@@ -442,7 +526,9 @@ async function start() {
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w; canvas.height = h;
       depthTexture?.destroy();
-      depthTexture = device.createTexture({ size: [w,h], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      depthTexture = device.createTexture({ size: [w,h], format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      msaaTexture?.destroy();
+      msaaTexture = device.createTexture({ size: [w,h], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
       if (qaMode) {
         qaTexture?.destroy();
         qaTexture = device.createTexture({ size: [w,h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
@@ -520,22 +606,49 @@ async function start() {
     const eye = [camX, 27.5, camZ + 34.5];
     const center = [camX, 0.4, camZ - 3.6];
     const viewProj = multiply(perspective(0.84, canvas.width / canvas.height, 0.1, 420), lookAt(eye, center, [0,1,0]));
-    const uniforms = new Float32Array(24);
+    const moonDir = norm([0.45, 0.85, -0.35]);
+    const snap = 110 / 2048;
+    const tx = Math.round(camX / snap) * snap, tz = Math.round(camZ / snap) * snap;
+    const lightEye = [tx + moonDir[0] * 95, moonDir[1] * 95, tz + moonDir[2] * 95];
+    const lightViewProj = multiply(ortho(-55, 55, -55, 55, 20, 190), lookAt(lightEye, [tx, 0, tz], [0, 1, 0]));
+    const uniforms = new Float32Array(40);
     uniforms.set(viewProj, 0);
     uniforms.set([...eye, now / 1000], 16);
     uniforms.set([s[11], 1.9, s[12], 1], 20);
+    uniforms.set(lightViewProj, 24);
     device.queue.writeBuffer(uniformBuffer, 0, uniforms);
 
     const encoder = device.createCommandEncoder();
+    const shadowPass = encoder.beginRenderPass({
+      colorAttachments: [],
+      depthStencilAttachment: {
+        view: shadowTexture.createView(),
+        depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store'
+      }
+    });
+    shadowPass.setPipeline(shadowPipeline);
+    shadowPass.setBindGroup(0, shadowBindGroup);
+    for (const kind of kinds) {
+      if (kind === 'stars') continue;
+      const count = Math.min(caps[kind], Math.round(counts[kind]));
+      if (!count) continue;
+      const d = drawables[kind];
+      shadowPass.setVertexBuffer(0, d.vertexBuffer);
+      shadowPass.setVertexBuffer(1, d.instanceBuffer);
+      shadowPass.setIndexBuffer(d.indexBuffer, 'uint32');
+      shadowPass.drawIndexed(d.indexCount, count);
+    }
+    shadowPass.end();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
-        view: qaMode ? qaTexture.createView() : context.getCurrentTexture().createView(),
+        view: msaaTexture.createView(),
+        resolveTarget: qaMode ? qaTexture.createView() : context.getCurrentTexture().createView(),
         clearValue: { r: 0.025, g: 0.10, b: 0.25, a: 1 },
-        loadOp: 'clear', storeOp: 'store'
+        loadOp: 'clear', storeOp: 'discard'
       }],
       depthStencilAttachment: {
         view: depthTexture.createView(),
-        depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store'
+        depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard'
       }
     });
     pass.setPipeline(pipeline);
