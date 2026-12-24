@@ -67,7 +67,7 @@ fn hash01(n: u64) -> f32 {
 fn spawn_lantern(mut s: [f32]) {
     let n = s[15].to_u64() + s[1].to_u64() / 97u64 + 11u64
     let a = hash01(n * 2u64 + 1u64) * 6.2831853f32
-    let r = 4.0f32 + hash01(n * 2u64 + 2u64) * 10.5f32
+    let r = 5.0f32 + hash01(n * 2u64 + 2u64) * 16.5f32
     s[11] = sinf(a) * r
     s[12] = cosf(a) * r
 }
@@ -78,14 +78,14 @@ fn reset(mut s: [f32]) {
     s[2] = 60000.0f32
     s[4] = 3.0f32
     s[6] = 0.0f32
-    s[7] = 8.0f32
+    s[7] = 11.0f32
     s[10] = 3.14159265f32
     spawn_lantern(mut s)
     for j in 0..5u64 {
         let base = 19u64 + j * 4u64
         let a = j.to_f32() * 1.2566371f32 + 0.5f32
-        s[base] = sinf(a) * 9.5f32
-        s[base + 1u64] = cosf(a) * 9.5f32
+        s[base] = sinf(a) * 14.5f32
+        s[base + 1u64] = cosf(a) * 14.5f32
         s[base + 2u64] = j.to_f32() * 1.37f32
         s[base + 3u64] = 0.55f32 + j.to_f32() * 0.09f32
     }
@@ -119,37 +119,37 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
     let nt = 0u64
 
     // lagoon, island, and shore
-    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.72f32, 0.0f32, 38.0f32, 1.1f32, 38.0f32, 0.0f32, 0.035f32, 0.22f32, 0.42f32, 0.04f32)
-    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.18f32, 0.0f32, 18.2f32, 1.15f32, 18.2f32, 0.0f32, 0.82f32, 0.66f32, 0.42f32, 0.0f32)
-    ny = emit(mut cylinders, ny, 0.0f32, 0.42f32, 0.0f32, 15.9f32, 0.28f32, 15.9f32, 0.0f32, 0.12f32, 0.48f32, 0.42f32, 0.0f32)
-    ny = emit(mut cylinders, ny, 0.0f32, 0.58f32, 0.0f32, 12.8f32, 0.18f32, 12.8f32, 0.0f32, 0.16f32, 0.58f32, 0.45f32, 0.0f32)
-    for i in 0..18u64 {
-        let a = i.to_f32() * 0.34906585f32
-        let r = 16.7f32 + hash01(i + 300u64) * 0.8f32
+    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.72f32, 0.0f32, 58.0f32, 1.1f32, 58.0f32, 0.0f32, 0.035f32, 0.22f32, 0.42f32, 0.04f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.18f32, 0.0f32, 27.5f32, 1.15f32, 27.5f32, 0.0f32, 0.82f32, 0.66f32, 0.42f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.42f32, 0.0f32, 24.6f32, 0.28f32, 24.6f32, 0.0f32, 0.12f32, 0.48f32, 0.42f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.58f32, 0.0f32, 20.5f32, 0.18f32, 20.5f32, 0.0f32, 0.16f32, 0.58f32, 0.45f32, 0.0f32)
+    for i in 0..26u64 {
+        let a = i.to_f32() * 0.24166097f32
+        let r = 25.8f32 + hash01(i + 300u64) * 0.8f32
         ns = emit(mut spheres, ns, sinf(a) * r, 0.18f32, cosf(a) * r, 0.75f32 + hash01(i + 301u64) * 0.7f32, 0.42f32, 0.65f32 + hash01(i + 302u64) * 0.6f32, a, 0.36f32, 0.43f32, 0.48f32, 0.0f32)
     }
-    for i in 0..9u64 {
+    for i in 0..14u64 {
         let a = i.to_f32() * 0.72f32 + 0.25f32
-        let r = 5.0f32 + (i % 3u64).to_f32() * 3.4f32
+        let r = 6.0f32 + (i % 4u64).to_f32() * 4.6f32
         ny = emit(mut cylinders, ny, sinf(a) * r, 0.72f32, cosf(a) * r, 1.15f32, 0.22f32, 1.15f32, a, 0.58f32, 0.62f32, 0.60f32, 0.0f32)
     }
 
     // seaweed, coral, distant islets, sky
-    for i in 0..38u64 {
+    for i in 0..54u64 {
         let a = hash01(i + 400u64) * 6.2831853f32
-        let r = 10.0f32 + hash01(i + 401u64) * 6.2f32
+        let r = 14.0f32 + hash01(i + 401u64) * 10.0f32
         let h = 1.1f32 + hash01(i + 402u64) * 1.7f32
         nc = emit(mut cones, nc, sinf(a) * r, 0.65f32 + h * 0.5f32, cosf(a) * r, 0.22f32, h, 0.22f32, a + sinf(t * 1.7f32 + i.to_f32()) * 0.08f32, 0.05f32, 0.52f32, 0.38f32, 0.02f32)
     }
-    for i in 0..16u64 {
+    for i in 0..24u64 {
         let a = hash01(i + 500u64) * 6.2831853f32
-        let r = 13.2f32 + hash01(i + 501u64) * 3.6f32
+        let r = 19.5f32 + hash01(i + 501u64) * 6.0f32
         let pink = i % 2u64 == 0u64
         ns = emit(mut spheres, ns, sinf(a) * r, 0.72f32, cosf(a) * r, 0.42f32, 0.30f32, 0.42f32, a, if pink { 0.98f32 } else { 0.62f32 }, if pink { 0.42f32 } else { 0.36f32 }, if pink { 0.58f32 } else { 0.95f32 }, 0.08f32)
     }
     for i in 0..6u64 {
         let a = i.to_f32() * 1.0471976f32 + 0.35f32
-        let r = 31.0f32 + (i % 2u64).to_f32() * 5.0f32
+        let r = 46.0f32 + (i % 2u64).to_f32() * 8.0f32
         nc = emit(mut cones, nc, sinf(a) * r, 1.6f32, cosf(a) * r, 5.5f32, 4.6f32, 5.5f32, a, 0.05f32, 0.25f32, 0.34f32, 0.0f32)
     }
     ns = emit(mut spheres, ns, 24.0f32, 19.0f32, 0.0f32 - 34.0f32, 3.2f32, 3.2f32, 3.2f32, 0.0f32, 0.88f32, 0.92f32, 1.0f32, 0.55f32)
@@ -160,9 +160,9 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
         let tw = 0.10f32 + hash01(i + 603u64) * 0.13f32 + sinf(t * 2.0f32 + i.to_f32()) * 0.025f32
         nt = emit(mut stars, nt, sinf(a) * r, y, cosf(a) * r, tw, tw, tw, t + i.to_f32(), 0.78f32, 0.88f32, 1.0f32, 0.85f32)
     }
-    for i in 0..22u64 {
+    for i in 0..30u64 {
         let a = hash01(i + 700u64) * 6.2831853f32
-        let r = 17.5f32 + hash01(i + 701u64) * 7.0f32
+        let r = 26.5f32 + hash01(i + 701u64) * 10.0f32
         let y = 0.4f32 + ((frame * 0.025f32 + i.to_f32() * 0.83f32) % 5.0f32)
         let rad = 0.13f32 + hash01(i + 702u64) * 0.18f32
         ns = emit(mut spheres, ns, sinf(a) * r, y, cosf(a) * r, rad, rad, rad, 0.0f32, 0.55f32, 0.85f32, 1.0f32, 0.25f32)
@@ -195,21 +195,22 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
     for j in 0..5u64 {
         let base = 19u64 + j * 4u64
         let phase = s[base + 2u64]
-        let jx = s[base] + sinf(phase) * 3.1f32
-        let jz = s[base + 1u64] + cosf(phase * 0.83f32) * 3.1f32
+        let jx = s[base] + sinf(phase) * 4.2f32
+        let jz = s[base + 1u64] + cosf(phase * 0.83f32) * 4.2f32
         let jy = 1.55f32 + sinf(t * 2.1f32 + j.to_f32() * 1.4f32) * 0.28f32
         let pink = j % 2u64 == 1u64
         let r = if pink { 1.0f32 } else { 0.72f32 }
         let g = if pink { 0.42f32 } else { 0.42f32 }
         let b = if pink { 0.62f32 } else { 1.0f32 }
         ns = emit(mut spheres, ns, jx, 0.68f32, jz, 0.95f32, 0.05f32, 0.95f32, 0.0f32, 0.02f32, 0.08f32, 0.10f32, 0.0f32)
-        ns = emit(mut spheres, ns, jx, jy, jz, 0.92f32, 0.72f32, 0.92f32, phase, r, g, b, 0.18f32)
+        let pulse = 1.0f32 + sinf(t * 3.4f32 + j.to_f32() * 1.7f32) * 0.10f32
+        ns = emit(mut spheres, ns, jx, jy, jz, 0.92f32 * pulse, 0.72f32 / pulse, 0.92f32 * pulse, phase, r, g, b, 0.18f32)
         ns = emit(mut spheres, ns, jx - 0.28f32, jy + 0.28f32, jz - 0.25f32, 0.42f32, 0.28f32, 0.42f32, phase, 1.0f32, 0.82f32, 0.92f32, 0.22f32)
         for k in 0..6u64 {
             let a = k.to_f32() * 1.0471976f32 + phase * 0.4f32
             let tx = jx + sinf(a) * 0.58f32
             let tz = jz + cosf(a) * 0.58f32
-            ny = emit(mut cylinders, ny, tx, jy - 0.78f32, tz, 0.09f32, 1.35f32, 0.09f32, a, r, g, b, 0.12f32)
+            ny = emit(mut cylinders, ny, tx + sinf(t * 2.6f32 + k.to_f32() * 1.3f32 + j.to_f32()) * 0.14f32, jy - 0.78f32, tz + cosf(t * 2.2f32 + k.to_f32()) * 0.14f32, 0.09f32, 1.35f32, 0.09f32, a, r, g, b, 0.12f32)
         }
         ns = emit(mut spheres, ns, jx - 0.30f32, jy + 0.08f32, jz + 0.82f32, 0.11f32, 0.11f32, 0.11f32, 0.0f32, 0.08f32, 0.05f32, 0.12f32, 0.0f32)
         ns = emit(mut spheres, ns, jx + 0.30f32, jy + 0.08f32, jz + 0.82f32, 0.11f32, 0.11f32, 0.11f32, 0.0f32, 0.08f32, 0.05f32, 0.12f32, 0.0f32)
@@ -224,37 +225,61 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
     let rx = cosf(heading)
     let rz = 0.0f32 - sinf(heading)
     let speed = sqrtf(s[8] * s[8] + s[9] * s[9])
-    let bob = sinf(t * (5.0f32 + speed * 1.4f32)) * 0.07f32
-    let py = 1.08f32 + bob
+    let moving = clampf(speed / 7.0f32, 0.0f32, 1.0f32)
+    let gait = s[45]
+    let lean = s[46]
+    let pitch = s[47]
+    let squash = s[48]
+    // body rises twice per stride and breathes gently at rest
+    let bob = sinf(gait * 2.0f32) * 0.085f32 * moving + sinf(t * 2.2f32) * 0.03f32 * (1.0f32 - moving)
+    let py = 1.08f32 + bob - squash * 0.18f32
     let blink = s[13] > 0.0f32 && (frame / 4.0f32) % 2.0f32 < 1.0f32
-    ns = emit(mut spheres, ns, px, 0.68f32, pz, 1.35f32, 0.05f32, 1.10f32, heading, 0.02f32, 0.08f32, 0.10f32, 0.0f32)
+    let shadow = 1.35f32 - bob * 0.55f32
+    ns = emit(mut spheres, ns, px, 0.68f32, pz, shadow, 0.05f32, shadow * 0.82f32, heading, 0.02f32, 0.08f32, 0.10f32, 0.0f32)
     if !blink {
         for side in 0..2u64 {
             let dir = if side == 0u64 { 0.0f32 - 1.0f32 } else { 1.0f32 }
             for leg in 0..3u64 {
-                let a = dir * (1.05f32 + leg.to_f32() * 0.18f32)
-                let b = 0.45f32 - leg.to_f32() * 0.42f32
-                nb = emit(mut boxes, nb, px + rx * a + fx * b, 0.72f32, pz + rz * a + fz * b, 0.95f32, 0.18f32, 0.22f32, heading + dir * (0.55f32 - leg.to_f32() * 0.28f32), 0.82f32, 0.32f32, 0.10f32, 0.0f32)
+                // alternating tripod gait: opposite sides moving half a cycle apart
+                let phase = gait + leg.to_f32() * 2.0943951f32 + if dir > 0.0f32 { 3.14159265f32 } else { 0.0f32 }
+                let swing = sinf(phase) * 0.30f32 * moving
+                let lift = clampf(cosf(phase), 0.0f32, 1.0f32) * 0.24f32 * moving
+                let a = dir * (1.05f32 + leg.to_f32() * 0.18f32 + lift * 0.35f32)
+                let b = 0.45f32 - leg.to_f32() * 0.42f32 + swing
+                nb = emit(mut boxes, nb, px + rx * a + fx * b, 0.64f32 + lift, pz + rz * a + fz * b, 0.95f32, 0.18f32, 0.22f32, heading + dir * (0.55f32 - leg.to_f32() * 0.28f32) + swing * 0.35f32, 0.82f32, 0.32f32, 0.10f32, 0.0f32)
             }
-            let ca = dir * 1.22f32
-            let cb = 0.72f32 + sinf(t * 3.2f32 + dir) * 0.08f32
+            // claws counter-swing against the stride and lift when dashing
+            let claw_swing = sinf(gait + dir * 1.5707963f32) * 0.17f32 * moving
+            let ca = dir * (1.22f32 + lean * 0.20f32)
+            let cb = 0.72f32 + claw_swing + pitch * 0.25f32 + sinf(t * 3.2f32 + dir) * 0.05f32 * (1.0f32 - moving)
             let cx = px + rx * ca + fx * cb
             let cz = pz + rz * ca + fz * cb
-            ns = emit(mut spheres, ns, cx, py + 0.28f32, cz, 0.52f32, 0.46f32, 0.52f32, heading, 0.96f32, 0.42f32, 0.13f32, 0.03f32)
+            let claw_y = py + 0.28f32 + clampf(cosf(gait + dir * 1.5707963f32), 0.0f32, 1.0f32) * 0.12f32 * moving + s[50] * 0.012f32
+            ns = emit(mut spheres, ns, cx, claw_y, cz, 0.52f32, 0.46f32, 0.52f32, heading, 0.96f32, 0.42f32, 0.13f32, 0.03f32)
+            let snap = 1.0f32 + sinf(t * 5.0f32 + dir * 2.0f32) * 0.10f32 * (1.0f32 - moving)
             let pa = dir * 1.48f32
-            let pb = 1.08f32
-            ns = emit(mut spheres, ns, px + rx * pa + fx * pb, py + 0.52f32, pz + rz * pa + fz * pb, 0.34f32, 0.30f32, 0.34f32, heading, 0.98f32, 0.48f32, 0.16f32, 0.03f32)
+            let pb = 1.08f32 + claw_swing * 1.3f32
+            ns = emit(mut spheres, ns, px + rx * pa + fx * pb, claw_y + 0.24f32, pz + rz * pa + fz * pb, 0.34f32 * snap, 0.30f32, 0.34f32 * snap, heading, 0.98f32, 0.48f32, 0.16f32, 0.03f32)
         }
-        ns = emit(mut spheres, ns, px, py, pz, 1.08f32, 0.78f32, 0.92f32, heading, 0.96f32, 0.43f32, 0.14f32, 0.03f32)
-        ns = emit(mut spheres, ns, px + fx * 0.38f32, py - 0.18f32, pz + fz * 0.38f32, 0.72f32, 0.48f32, 0.62f32, heading, 1.0f32, 0.88f32, 0.68f32, 0.0f32)
-        nt = emit(mut stars, nt, px - fx * 0.12f32, py + 0.72f32, pz - fz * 0.12f32, 0.28f32, 0.34f32, 0.28f32, heading + t * 0.7f32, 1.0f32, 0.80f32, 0.24f32, 0.45f32)
+        let body_x = px + rx * lean * 0.35f32 + fx * pitch * 0.30f32
+        let body_z = pz + rz * lean * 0.35f32 + fz * pitch * 0.30f32
+        let stretch = 1.0f32 + squash * 0.55f32
+        ns = emit(mut spheres, ns, body_x, py, body_z, 1.08f32 * stretch, 0.78f32 * (1.0f32 - squash * 0.45f32), 0.92f32 * stretch, heading, 0.96f32, 0.43f32, 0.14f32, 0.03f32)
+        ns = emit(mut spheres, ns, body_x + fx * 0.38f32, py - 0.18f32, body_z + fz * 0.38f32, 0.72f32, 0.48f32, 0.62f32, heading, 1.0f32, 0.88f32, 0.68f32, 0.0f32)
+        nt = emit(mut stars, nt, body_x - fx * 0.12f32, py + 0.72f32, body_z - fz * 0.12f32, 0.28f32, 0.34f32, 0.28f32, heading + t * 0.7f32, 1.0f32, 0.80f32, 0.24f32, 0.45f32)
         for side in 0..2u64 {
             let dir = if side == 0u64 { 0.0f32 - 1.0f32 } else { 1.0f32 }
-            let ex = px + rx * dir * 0.36f32 + fx * 0.62f32
-            let ez = pz + rz * dir * 0.36f32 + fz * 0.62f32
+            // eye stalks lag behind the stride; pupils track the lantern
+            let sway = sinf(gait - 0.9f32 + dir * 0.7f32) * 0.10f32 * moving + lean * 0.30f32
+            let ex = px + rx * (dir * 0.36f32 + sway) + fx * (0.62f32 + pitch * 0.35f32)
+            let ez = pz + rz * (dir * 0.36f32 + sway) + fz * (0.62f32 + pitch * 0.35f32)
+            let eye_y = py + 1.08f32 + sinf(gait * 2.0f32 - 0.6f32) * 0.05f32 * moving
             ny = emit(mut cylinders, ny, ex, py + 0.72f32, ez, 0.09f32, 0.62f32, 0.09f32, heading, 0.82f32, 0.32f32, 0.10f32, 0.0f32)
-            ns = emit(mut spheres, ns, ex, py + 1.08f32, ez, 0.25f32, 0.25f32, 0.25f32, heading, 1.0f32, 1.0f32, 1.0f32, 0.05f32)
-            ns = emit(mut spheres, ns, ex + fx * 0.19f32, py + 1.10f32, ez + fz * 0.19f32, 0.11f32, 0.11f32, 0.11f32, heading, 0.05f32, 0.07f32, 0.10f32, 0.0f32)
+            let eyelid = if frame % 260.0f32 < 8.0f32 { 0.22f32 } else { 1.0f32 }
+            ns = emit(mut spheres, ns, ex, eye_y, ez, 0.25f32, 0.25f32 * eyelid, 0.25f32, heading, 1.0f32, 1.0f32, 1.0f32, 0.05f32)
+            let look_x = clampf((s[11] - px) * 0.02f32, 0.0f32 - 0.10f32, 0.10f32)
+            let look_z = clampf((s[12] - pz) * 0.02f32, 0.0f32 - 0.10f32, 0.10f32)
+            ns = emit(mut spheres, ns, ex + fx * 0.19f32 + look_x, eye_y + 0.02f32, ez + fz * 0.19f32 + look_z, 0.11f32, 0.11f32 * eyelid, 0.11f32, heading, 0.05f32, 0.07f32, 0.10f32, 0.0f32)
             ns = emit(mut spheres, ns, px + rx * dir * 0.72f32 + fx * 0.70f32, py - 0.02f32, pz + rz * dir * 0.72f32 + fz * 0.70f32, 0.20f32, 0.14f32, 0.20f32, heading, 1.0f32, 0.58f32, 0.58f32, 0.05f32)
         }
     }
@@ -291,31 +316,61 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
         if len > 0.0f32 {
             ix = ix / len
             iz = iz / len
+        }
+        // heading follows input through a damped spring, so turns lean and settle
+        if len > 0.0f32 {
             let desired = atan2f(ix, iz)
             let diff = wrap_pi(desired - state[10])
-            state[10] = wrap_pi(state[10] + clampf(diff, 0.0f32 - 7.0f32 * dt, 7.0f32 * dt))
+            state[49] = state[49] + (diff * 20.0f32 - state[49] * 7.5f32) * dt
+        } else {
+            state[49] = state[49] * (1.0f32 - clampf(dt * 6.0f32, 0.0f32, 1.0f32))
         }
-        state[8] = (state[8] + ix * 22.0f32 * dt) * 0.90f32
-        state[9] = (state[9] + iz * 22.0f32 * dt) * 0.90f32
+        state[10] = wrap_pi(state[10] + state[49] * dt)
+        // velocity steers toward the input direction: grip sideways, glide forward
+        let max_speed = if state[50] > 0.0f32 { 12.5f32 } else { 8.4f32 }
+        let steer = clampf(dt * if len > 0.0f32 { 3.4f32 } else { 2.1f32 }, 0.0f32, 1.0f32)
+        state[8] = state[8] + (ix * max_speed - state[8]) * steer
+        state[9] = state[9] + (iz * max_speed - state[9]) * steer
         if state[14] > 0.0f32 { state[14] = state[14] - 1.0f32 }
+        if state[50] > 0.0f32 { state[50] = state[50] - 1.0f32 }
         if (input & 16u32) != 0u32 && state[14] <= 0.0f32 && len > 0.0f32 {
-            state[8] = state[8] + ix * 8.5f32
-            state[9] = state[9] + iz * 8.5f32
+            state[8] = state[8] + ix * 6.5f32
+            state[9] = state[9] + iz * 6.5f32
             state[14] = 80.0f32
+            state[50] = 22.0f32
+            state[48] = 0.35f32
             if state[13] < 18.0f32 { state[13] = 18.0f32 }
         }
         let speed = sqrtf(state[8] * state[8] + state[9] * state[9])
-        if speed > 10.5f32 {
-            state[8] = state[8] * 10.5f32 / speed
-            state[9] = state[9] * 10.5f32 / speed
+        if speed > 13.0f32 {
+            state[8] = state[8] * 13.0f32 / speed
+            state[9] = state[9] * 13.0f32 / speed
         }
         state[6] = state[6] + state[8] * dt
         state[7] = state[7] + state[9] * dt
+        // soft shore: slide along the edge instead of stopping dead
         let dist = sqrtf(state[6] * state[6] + state[7] * state[7])
-        if dist > 15.4f32 {
-            state[6] = state[6] * 15.4f32 / dist
-            state[7] = state[7] * 15.4f32 / dist
+        if dist > 23.6f32 {
+            let nx = state[6] / dist
+            let nz = state[7] / dist
+            state[6] = nx * 23.6f32
+            state[7] = nz * 23.6f32
+            let outward = state[8] * nx + state[9] * nz
+            if outward > 0.0f32 {
+                state[8] = state[8] - nx * outward
+                state[9] = state[9] - nz * outward
+            }
         }
+        // animation state: gait from distance, lean into turns, pitch with effort
+        state[45] = state[45] + speed * dt * 2.35f32
+        let fx = sinf(state[10])
+        let fz = cosf(state[10])
+        let lateral = state[8] * fz - state[9] * fx
+        let lean_target = clampf(0.0f32 - state[49] * 0.16f32 + lateral * 0.035f32, 0.0f32 - 0.55f32, 0.55f32)
+        state[46] = state[46] + (lean_target - state[46]) * clampf(dt * 7.0f32, 0.0f32, 1.0f32)
+        let pitch_target = clampf(speed * 0.045f32 + if state[50] > 0.0f32 { 0.30f32 } else { 0.0f32 }, 0.0f32, 0.65f32)
+        state[47] = state[47] + (pitch_target - state[47]) * clampf(dt * 5.0f32, 0.0f32, 1.0f32)
+        state[48] = state[48] * (1.0f32 - clampf(dt * 6.5f32, 0.0f32, 1.0f32))
         if state[13] > 0.0f32 { state[13] = state[13] - 1.0f32 }
         let dx = state[6] - state[11]
         let dz = state[7] - state[12]
@@ -332,8 +387,8 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
             let base = 19u64 + j * 4u64
             state[base + 2u64] = state[base + 2u64] + dt * state[base + 3u64] * (1.0f32 + state[15] * 0.035f32)
             let phase = state[base + 2u64]
-            let jx = state[base] + sinf(phase) * 3.1f32
-            let jz = state[base + 1u64] + cosf(phase * 0.83f32) * 3.1f32
+            let jx = state[base] + sinf(phase) * 4.2f32
+            let jz = state[base + 1u64] + cosf(phase * 0.83f32) * 4.2f32
             let cdx = state[6] - jx
             let cdz = state[7] - jz
             if state[13] <= 0.0f32 && cdx * cdx + cdz * cdz < 1.85f32 {
@@ -343,6 +398,7 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
                     state[5] = 2.0f32
                 }
                 state[13] = 100.0f32
+                state[48] = 0.45f32
                 let cl = sqrtf(cdx * cdx + cdz * cdz)
                 if cl > 0.01f32 {
                     state[8] = cdx / cl * 7.0f32
