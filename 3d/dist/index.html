@@ -339,7 +339,7 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
       sum += textureSampleCompare(shadowMap, shadowSampler, uv + vec2<f32>(f32(dx), f32(dy)) * texel * 1.6, pos.z - bias);
     }
   }
-  return mix(1.0, mix(0.28, 1.0, sum / 9.0), inside);
+  return mix(1.0, mix(0.48, 1.0, sum / 9.0), inside);
 }
 @fragment fn fsMain(v: VSOut) -> @location(0) vec4<f32> {
   // procedural surface detail: two noise octaves perturb the normal like a normal map
@@ -350,7 +350,7 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
   let wrap = clamp((dot(n, moonDir) + 0.55) / 1.55, 0.0, 1.0);
   let diffuse = wrap * wrap * (3.0 - 2.0 * wrap);
   let hemi = 0.5 + 0.5 * n.y;
-  let skyAmbient = mix(vec3<f32>(0.10, 0.16, 0.24), vec3<f32>(0.30, 0.42, 0.62), hemi);
+  let skyAmbient = mix(vec3<f32>(0.20, 0.28, 0.40), vec3<f32>(0.48, 0.62, 0.86), hemi);
   let lanternVec = u.lantern.xyz - v.world;
   let lanternDist = length(lanternVec);
   let lanternDir = lanternVec / max(lanternDist, 0.001);
@@ -361,10 +361,10 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
   let specPower = mix(180.0, 14.0, rough);
   let spec = pow(max(dot(n, halfDir), 0.0), specPower) * mix(0.85, 0.10, rough);
   let shadow = shadowFactor(v.shadowPos, max(dot(n, moonDir), 0.0));
-  let contact = clamp(0.55 + v.world.y * 0.35, 0.55, 1.0);
+  let contact = clamp(0.72 + v.world.y * 0.22, 0.72, 1.0);
   let fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
   let albedo = v.color * (0.82 + detail * 0.36) * (0.94 + grain * 0.12);
-  var color = albedo * (skyAmbient * contact + diffuse * shadow * vec3<f32>(0.78, 0.86, 1.0));
+  var color = albedo * (skyAmbient * contact + diffuse * shadow * vec3<f32>(1.05, 1.12, 1.25));
   color += albedo * lanternLight * vec3<f32>(1.0, 0.72, 0.34);
   // warm subsurface-style wrap so thin/organic shapes do not go dead black
   color += albedo * vec3<f32>(0.55, 0.22, 0.10) * pow(clamp((dot(n, lanternDir) + 0.7) / 1.7, 0.0, 1.0), 3.0) * 0.35 / (1.0 + lanternDist * 0.08);
@@ -378,10 +378,10 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
   // height fog with a warm horizon band
   let dist = length(u.camera.xyz - v.world);
   let fog = smoothstep(70.0, 210.0, dist);
-  let fogColor = mix(vec3<f32>(0.05, 0.16, 0.34), vec3<f32>(0.42, 0.36, 0.52), clamp(1.0 - v.world.y * 0.05, 0.0, 1.0) * 0.45);
+  let fogColor = mix(vec3<f32>(0.12, 0.26, 0.48), vec3<f32>(0.58, 0.50, 0.68), clamp(1.0 - v.world.y * 0.05, 0.0, 1.0) * 0.45);
   color = mix(color, fogColor, fog * 0.78);
   // ACES filmic tonemap with exposure, then gentle saturation
-  color *= 1.18;
+  color *= 1.62;
   color = clamp((color * (2.51 * color + vec3<f32>(0.03))) / (color * (2.43 * color + vec3<f32>(0.59)) + vec3<f32>(0.14)), vec3<f32>(0.0), vec3<f32>(1.0));
   let luma = dot(color, vec3<f32>(0.299, 0.587, 0.114));
   color = mix(vec3<f32>(luma), color, 1.10);
@@ -647,7 +647,7 @@ async function start() {
       colorAttachments: [{
         view: msaaTexture.createView(),
         resolveTarget: qaMode ? qaTexture.createView() : context.getCurrentTexture().createView(),
-        clearValue: { r: 0.025, g: 0.10, b: 0.25, a: 1 },
+        clearValue: { r: 0.06, g: 0.18, b: 0.38, a: 1 },
         loadOp: 'clear', storeOp: 'discard'
       }],
       depthStencilAttachment: {
