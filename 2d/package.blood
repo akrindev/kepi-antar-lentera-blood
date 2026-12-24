@@ -1,0 +1,1 @@
+Package { name: "kepi_lentera", ffi: Ffi { symbols: ["tick"] } }

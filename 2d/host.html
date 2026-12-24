@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kepi antar lentera, prototype blood</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #17365f, #071426 58%); color: #eef6ff; display: grid; place-items: center; padding: 20px; }
+  main { width: min(980px, 100%); }
+  header { display: flex; justify-content: space-between; gap: 16px; align-items: end; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: clamp(28px, 5vw, 48px); letter-spacing: -0.04em; }
+  .sub { margin: 6px 0 0; color: #b9d2ee; }
+  .badge { border: 1px solid #ffffff2e; background: #ffffff14; border-radius: 999px; padding: 8px 12px; white-space: nowrap; font-size: 13px; }
+  .shell { position: relative; border: 1px solid #ffffff2e; border-radius: 24px; overflow: hidden; box-shadow: 0 28px 80px #0009; background: #0a2447; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  .hud { position: absolute; inset: 14px 14px auto; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  .pill { background: #04101fd9; border: 1px solid #ffffff2e; border-radius: 999px; padding: 8px 12px; font-weight: 750; backdrop-filter: blur(8px); }
+  .overlay { position: absolute; inset: 0; display: none; place-items: center; text-align: center; background: #04101f99; padding: 24px; }
+  .overlay.show { display: grid; }
+  .overlay h2 { margin: 0 0 8px; font-size: clamp(30px, 6vw, 56px); }
+  .overlay p { margin: 0 0 18px; color: #d7e9ff; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 11px 18px; font-weight: 800; cursor: pointer; background: #ffd65c; color: #442b00; }
+  button:active { transform: translateY(1px); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 14px; color: #c8dcf5; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { background: #ffffff12; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+  .touch { display: none; margin-top: 14px; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 6px; }
+  .pad button, .dash { background: #ffffff1c; color: white; border: 1px solid #ffffff30; padding: 0; touch-action: none; user-select: none; }
+  .pad .up { grid-column: 2; } .pad .left { grid-column: 1; grid-row: 2; }
+  .pad .right { grid-column: 3; grid-row: 2; } .pad .down { grid-column: 2; grid-row: 3; }
+  .dash { width: 92px; height: 92px; border-radius: 50%; background: #ffd65c; color: #442b00; }
+  kbd { background: #ffffff1c; border: 1px solid #ffffff2e; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; }
+  @media (pointer: coarse), (max-width: 720px) { .touch { display: grid; } header { align-items: start; flex-direction: column; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>kepi antar lentera</h1>
+      <p class="sub">prototype game browser kecil. logic dan semua pixel frame digambar oleh blood yang dikompilasi ke webassembly.</p>
+    </div>
+    <div class="badge">blood 0.0.22 · wasm __WASM_SIZE__</div>
+  </header>
+
+  <section class="shell" aria-label="game kepi antar lentera">
+    <canvas id="game" width="480" height="270"></canvas>
+    <div class="hud">
+      <div class="pill">skor <span id="score">0</span></div>
+      <div class="pill">lentera <span id="collected">0</span></div>
+      <div class="pill"><span id="lives">♥♥♥</span> · <span id="time">60</span> dtk</div>
+    </div>
+    <div class="overlay" id="overlay">
+      <div>
+        <h2 id="overlayTitle">selesai</h2>
+        <p id="overlayText"></p>
+        <button id="again">main lagi</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="bar">
+    <div>bergerak tombol panah atau <kbd>wasd</kbd> · dash <kbd>space</kbd> · ulang <kbd>r</kbd> · jeda <kbd>p</kbd></div>
+    <div class="stats">
+      <span class="stat" id="fps">fps -</span>
+      <span class="stat" id="tickMs">tick blood - ms</span>
+      <span class="stat" id="pos">posisi -</span>
+    </div>
+  </div>
+
+  <div class="touch" aria-label="kontrol sentuh">
+    <div class="pad">
+      <button class="up" data-bit="4" aria-label="atas">↑</button>
+      <button class="left" data-bit="1" aria-label="kiri">←</button>
+      <button class="right" data-bit="2" aria-label="kanan">→</button>
+      <button class="down" data-bit="8" aria-label="bawah">↓</button>
+    </div>
+    <div></div>
+    <button class="dash" data-bit="16">dash</button>
+  </div>
+</main>
+
+<script>
+const W = 480, H = 270, FB_LEN = W * H * 4, STATE_LEN = 256;
+const wasmBase64 = "__WASM_BASE64__";
+const bytes = Uint8Array.from(atob(wasmBase64), c => c.charCodeAt(0));
+const canvas = document.querySelector('#game');
+const ctx = canvas.getContext('2d', { alpha: false });
+const image = ctx.createImageData(W, H);
+const keys = new Set();
+let touchBits = 0, paused = false, restartQueued = false;
+let last = performance.now(), fpsCount = 0, fpsTime = last, tickTotal = 0, tickCount = 0;
+let prevCollected = 0, prevLives = 3, audio = null;
+
+const keyBits = { ArrowLeft:1, KeyA:1, ArrowRight:2, KeyD:2, ArrowUp:4, KeyW:4, ArrowDown:8, KeyS:8, Space:16 };
+addEventListener('keydown', e => {
+  if (keyBits[e.code]) { keys.add(e.code); e.preventDefault(); }
+  if (e.code === 'KeyR') restartQueued = true;
+  if (e.code === 'KeyP') paused = !paused;
+});
+addEventListener('keyup', e => keys.delete(e.code));
+for (const btn of document.querySelectorAll('[data-bit]')) {
+  const bit = Number(btn.dataset.bit);
+  const on = e => { e.preventDefault(); touchBits |= bit; btn.setPointerCapture?.(e.pointerId); };
+  const off = e => { e.preventDefault(); touchBits &= ~bit; };
+  btn.addEventListener('pointerdown', on);
+  btn.addEventListener('pointerup', off);
+  btn.addEventListener('pointercancel', off);
+}
+document.querySelector('#again').addEventListener('click', () => restartQueued = true);
+
+function beep(freq, dur = 0.09, type = 'sine') {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch {}
+}
+
+WebAssembly.instantiate(bytes, {}).then(({ instance }) => {
+  const e = instance.exports;
+  e.__wasm_call_ctors?.();
+  const statePtr = e.blood_alloc(STATE_LEN, 4) >>> 0;
+  const fbPtr = e.blood_alloc(FB_LEN, 4) >>> 0;
+  if (!statePtr || !fbPtr) throw new Error('blood_alloc gagal');
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(50, Math.max(1, now - last));
+    last = now;
+    if (paused) return;
+    let input = touchBits;
+    for (const code of keys) input |= keyBits[code] || 0;
+    if (restartQueued) { input |= 32; restartQueued = false; }
+    const t0 = performance.now();
+    e.tick(statePtr, STATE_LEN, fbPtr, FB_LEN, input, Math.round(dt));
+    tickTotal += performance.now() - t0; tickCount++;
+    image.data.set(new Uint8Array(e.memory.buffer, fbPtr, FB_LEN));
+    ctx.putImageData(image, 0, 0);
+
+    const s = new DataView(e.memory.buffer, statePtr, STATE_LEN);
+    const get = off => s.getUint32(off, true);
+    const score = get(12), lives = get(16), mode = get(20), collected = get(60);
+    document.querySelector('#score').textContent = score;
+    document.querySelector('#collected').textContent = collected;
+    document.querySelector('#lives').textContent = '♥'.repeat(lives) || '—';
+    document.querySelector('#time').textContent = Math.ceil(get(8) / 1000);
+    document.querySelector('#pos').textContent = `posisi ${Math.round(get(24)/10)}, ${Math.round(get(28)/10)}`;
+    if (collected > prevCollected) { beep(880); setTimeout(() => beep(1320), 70); }
+    if (lives < prevLives) beep(180, 0.16, 'triangle');
+    prevCollected = collected; prevLives = lives;
+    const overlay = document.querySelector('#overlay');
+    if (mode !== 0) {
+      overlay.classList.add('show');
+      document.querySelector('#overlayTitle').textContent = mode === 1 ? 'waktu selesai' : 'kepi kelelahan';
+      document.querySelector('#overlayText').textContent = `skor ${score}, lentera terkumpul ${collected}. tekan space atau tombol di bawah untuk main lagi.`;
+    } else overlay.classList.remove('show');
+
+    fpsCount++;
+    if (now - fpsTime >= 500) {
+      document.querySelector('#fps').textContent = `fps ${Math.round(fpsCount * 1000 / (now - fpsTime))}`;
+      document.querySelector('#tickMs').textContent = `tick blood ${(tickTotal / Math.max(1, tickCount)).toFixed(2)} ms`;
+      fpsCount = 0; fpsTime = now; tickTotal = 0; tickCount = 0;
+    }
+  }
+  requestAnimationFrame(frame);
+}).catch(err => {
+  document.querySelector('#overlay').classList.add('show');
+  document.querySelector('#overlayTitle').textContent = 'wasm gagal dimuat';
+  document.querySelector('#overlayText').textContent = String(err);
+});
+</script>
+</body>
+</html>

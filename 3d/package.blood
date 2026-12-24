@@ -1,0 +1,1 @@
+Package { name: "kepi_lentera_3d", ffi: Ffi { symbols: ["tick3d"] } }

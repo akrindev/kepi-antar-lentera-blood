@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kepi antar lentera 3d, blood + webgpu</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #1b3d6e, #061426 60%); color: #eef6ff; display: grid; place-items: center; padding: 20px; }
+  main { width: min(1040px, 100%); }
+  header { display: flex; justify-content: space-between; gap: 16px; align-items: end; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: clamp(28px, 5vw, 50px); letter-spacing: -0.04em; }
+  .sub { margin: 6px 0 0; color: #b9d2ee; max-width: 760px; }
+  .badge { border: 1px solid #ffffff2e; background: #ffffff14; border-radius: 999px; padding: 8px 12px; white-space: nowrap; font-size: 13px; }
+  .shell { position: relative; border: 1px solid #ffffff2e; border-radius: 24px; overflow: hidden; box-shadow: 0 28px 80px #0009; background: #0b2a52; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  .hud { position: absolute; inset: 14px 14px auto; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  .pill { background: #04101fd9; border: 1px solid #ffffff2e; border-radius: 999px; padding: 8px 12px; font-weight: 750; backdrop-filter: blur(8px); }
+  .overlay { position: absolute; inset: 0; display: none; place-items: center; text-align: center; background: #04101f99; padding: 24px; }
+  .overlay.show { display: grid; }
+  .overlay h2 { margin: 0 0 8px; font-size: clamp(30px, 6vw, 56px); }
+  .overlay p { margin: 0 auto 18px; color: #d7e9ff; max-width: 620px; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 11px 18px; font-weight: 800; cursor: pointer; background: #ffd65c; color: #442b00; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 14px; color: #c8dcf5; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { background: #ffffff12; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+  .touch { display: none; margin-top: 14px; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 6px; }
+  .pad button, .dash { background: #ffffff1c; color: white; border: 1px solid #ffffff30; padding: 0; touch-action: none; user-select: none; }
+  .pad .up { grid-column: 2; } .pad .left { grid-column: 1; grid-row: 2; }
+  .pad .right { grid-column: 3; grid-row: 2; } .pad .down { grid-column: 2; grid-row: 3; }
+  .dash { width: 92px; height: 92px; border-radius: 50%; background: #ffd65c; color: #442b00; }
+  kbd { background: #ffffff1c; border: 1px solid #ffffff2e; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; }
+  @media (pointer: coarse), (max-width: 720px) { .touch { display: grid; } header { align-items: start; flex-direction: column; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>kepi antar lentera 3d</h1>
+      <p class="sub">blood menjalankan simulasi dan menyusun ratusan instance 3d setiap frame. webgpu menggambarnya dengan instancing, pencahayaan, kabut, dan cahaya lentera.</p>
+    </div>
+    <div class="badge">blood 0.0.22 · wasm 11.6 KB · webgpu</div>
+  </header>
+
+  <section class="shell" aria-label="game 3d kepi antar lentera">
+    <canvas id="game"></canvas>
+    <div class="hud">
+      <div class="pill">skor <span id="score">0</span></div>
+      <div class="pill">lentera <span id="collected">0</span></div>
+      <div class="pill"><span id="lives">♥♥♥</span> · <span id="time">60</span> dtk</div>
+    </div>
+    <div class="overlay" id="overlay">
+      <div>
+        <h2 id="overlayTitle">memuat webgpu</h2>
+        <p id="overlayText">menyiapkan perangkat grafis dan modul blood.</p>
+        <button id="again" hidden>main lagi</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="bar">
+    <div>bergerak tombol panah atau <kbd>wasd</kbd> · dash <kbd>space</kbd> · ulang <kbd>r</kbd> · jeda <kbd>p</kbd></div>
+    <div class="stats">
+      <span class="stat" id="fps">fps -</span>
+      <span class="stat" id="tickMs">tick blood - ms</span>
+      <span class="stat" id="instances">instance -</span>
+      <span class="stat" id="gpu">gpu -</span>
+    </div>
+  </div>
+
+  <div class="touch" aria-label="kontrol sentuh">
+    <div class="pad">
+      <button class="up" data-bit="4" aria-label="atas">↑</button>
+      <button class="left" data-bit="1" aria-label="kiri">←</button>
+      <button class="right" data-bit="2" aria-label="kanan">→</button>
+      <button class="down" data-bit="8" aria-label="bawah">↓</button>
+    </div>
+    <div></div>
+    <button class="dash" data-bit="16">dash</button>
+  </div>
+</main>
+
+<script type="module">
+const wasmBase64 = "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D4MgBSABfnwiAUIgiHw3AwggACABQiCGIAJC/////w+DhDcDAAvZAwQDfgF/AX4CfwJAAkAgAb0iAkIBhiIDQv7///////8PfEKAgICAgICAEFQNACAAvSIEQjSIp0H/D3EiBUH/D0cNAQsgACABoiIAIACjDwsCQAJAAkAgBEIBhiIGIANWDQAgBiADUg0BDAILIAJCNIinQf8PcSEHIARC/////////weDIQMCQAJAIAUNAEEMIAN5IganayEFIAMgBkL1////D3xC/////w+DhiEDDAELIANCgICAgICAgAiEIQMLIAJC/////////weDIQICQAJAIAcNAEEMIAJ5IganayEHIAIgBkL1////D3xC/////w+DhiECDAELIAJCgICAgICAgAiEIQILIARCgICAgICAgICAf4MhBiAFIAcgBSAHSBshCAJAA0AgBSAHTA0BIAMgAlENAyADIAMgAn0iBCAEQgBTG0IBhiEDIAVBf2ohBQwACwsgAyACUQ0BIAMgAyACfSICIAJCAFMbIQMCQANAIANC/////////wdWDQEgCEF/aiEIIANCAYYhAwwACwsCQAJAIAhBAUgNACAIrUI0hiADQoCAgICAgIB4fIQhAwwBCyADQQEgCGutiCEDCyADIAaEvyEACyAADwsgAEQAAAAAAAAAAKILDwAgALsgAbsQjICAgAC2C74BAQV/QQAhAEEAKAKMgMCAAEGMgMCAAGoiAS0AACECQQAoApCAwIAAIQMCQAJAIAJBAUcNACABKAAAQYGEyQFGDQELA0AgASAAaiECIABBAWoiBCEAIAItAAANAAtBAEETNgKIgsCAAEEAIAM2AoyCwIAAQQAgATYCkILAgABBACAEQX9qNgKUgsCAAAALQQBBEzYCiILAgABBACADNgKMgsCAAEEAIAEoAAQ2ApCCwIAAQQBBADYClILAgAAACy8AQQBBATYCiILAgABBACABNgKMgsCAAEEAIAA2ApCCwIAAQQBBADYClILAgAAACy8AQQBBBDYCiILAgABBACABNgKMgsCAAEEAIAA2ApCCwIAAQQBBADYClILAgAAACy8AQQBBCTYCiILAgABBACABNgKMgsCAAEEAIAA2ApCCwIAAQQBBADYClILAgAAAC3UCAn8BfUPaD8k/QwAAgD9DAAAAACAAkyAAIABDAAAAAF0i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";
+const wasmBytes = Uint8Array.from(atob(wasmBase64), c => c.charCodeAt(0));
+const canvas = document.querySelector('#game');
+const overlay = document.querySelector('#overlay');
+const overlayTitle = document.querySelector('#overlayTitle');
+const overlayText = document.querySelector('#overlayText');
+const again = document.querySelector('#again');
+const keys = new Set();
+const qaMode = new URLSearchParams(location.search).has('qa');
+let touchBits = 0, paused = false, restartQueued = false;
+let prevCollected = 0, prevLives = 3, audio = null;
+const keyBits = { ArrowLeft:1, KeyA:1, ArrowRight:2, KeyD:2, ArrowUp:4, KeyW:4, ArrowDown:8, KeyS:8, Space:16 };
+addEventListener('keydown', e => {
+  if (keyBits[e.code]) { keys.add(e.code); e.preventDefault(); }
+  if (e.code === 'KeyR') restartQueued = true;
+  if (e.code === 'KeyP') paused = !paused;
+});
+addEventListener('keyup', e => keys.delete(e.code));
+for (const btn of document.querySelectorAll('[data-bit]')) {
+  const bit = Number(btn.dataset.bit);
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); touchBits |= bit; btn.setPointerCapture?.(e.pointerId); });
+  const off = e => { e.preventDefault(); touchBits &= ~bit; };
+  btn.addEventListener('pointerup', off);
+  btn.addEventListener('pointercancel', off);
+}
+again.addEventListener('click', () => restartQueued = true);
+function showOverlay(title, text, canRestart = false) {
+  overlay.classList.add('show');
+  overlayTitle.textContent = title;
+  overlayText.textContent = text;
+  again.hidden = !canRestart;
+}
+function beep(freq, dur = 0.09, type = 'sine') {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.07, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch {}
+}
+
+// small column-major matrix helpers for the host camera
+function perspective(fov, aspect, near, far) {
+  const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,far*nf,-1, 0,0,far*near*nf,0]); // webgpu clip z is 0..w
+}
+function lookAt(eye, center, up) {
+  const z = norm(sub(eye, center)), x = norm(cross(up, z)), y = cross(z, x);
+  return new Float32Array([
+    x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+    -dot(x,eye),-dot(y,eye),-dot(z,eye),1
+  ]);
+}
+function multiply(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+  }
+  return o;
+}
+const sub = (a,b) => [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v/l); };
+
+function geometry(kind) {
+  const pos = [], nor = [], idx = [];
+  const push = (p, n) => { pos.push(...p); nor.push(...norm(n)); return pos.length/3 - 1; };
+  if (kind === 'sphere') {
+    const lat = 14, lon = 20;
+    for (let i = 0; i <= lat; i++) {
+      const v = i/lat, phi = v*Math.PI;
+      for (let j = 0; j <= lon; j++) {
+        const th = j/lon*Math.PI*2;
+        const p = [Math.sin(phi)*Math.sin(th), Math.cos(phi), Math.sin(phi)*Math.cos(th)];
+        push(p, p);
+      }
+    }
+    for (let i = 0; i < lat; i++) for (let j = 0; j < lon; j++) {
+      const a = i*(lon+1)+j, b = a+lon+1;
+      idx.push(a,b,a+1, b,b+1,a+1);
+    }
+  } else if (kind === 'box') {
+    const faces = [
+      [[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],
+      [[0,0,-1],[[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5],[.5,-.5,-.5]]],
+      [[1,0,0],[[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]],
+      [[-1,0,0],[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]]],
+      [[0,1,0],[[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],
+      [[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]]
+    ];
+    for (const [n, vs] of faces) {
+      const a = push(vs[0],n), b = push(vs[1],n), c = push(vs[2],n), d = push(vs[3],n);
+      idx.push(a,b,c, a,c,d);
+    }
+  } else if (kind === 'cone' || kind === 'cylinder') {
+    const seg = 24, topR = kind === 'cone' ? 0 : 1;
+    for (let j = 0; j <= seg; j++) {
+      const th = j/seg*Math.PI*2, s = Math.sin(th), c = Math.cos(th);
+      push([s,-.5,c], [s,kind==='cone'?0.45:0,c]);
+      push([s*topR,.5,c*topR], [s,kind==='cone'?0.45:0,c]);
+    }
+    for (let j = 0; j < seg; j++) {
+      const a = j*2;
+      idx.push(a,a+2,a+1, a+1,a+2,a+3);
+    }
+    const centerBottom = push([0,-.5,0],[0,-1,0]);
+    const centerTop = push([0,.5,0],[0,1,0]);
+    for (let j = 0; j < seg; j++) {
+      const th0 = j/seg*Math.PI*2, th1 = (j+1)/seg*Math.PI*2;
+      const b0 = push([Math.sin(th0),-.5,Math.cos(th0)],[0,-1,0]);
+      const b1 = push([Math.sin(th1),-.5,Math.cos(th1)],[0,-1,0]);
+      idx.push(centerBottom,b1,b0);
+      if (kind === 'cylinder') {
+        const t0 = push([Math.sin(th0),.5,Math.cos(th0)],[0,1,0]);
+        const t1 = push([Math.sin(th1),.5,Math.cos(th1)],[0,1,0]);
+        idx.push(centerTop,t0,t1);
+      }
+    }
+  } else if (kind === 'star') {
+    const top = push([0,1,0],[0,1,0]), bottom = push([0,-1,0],[0,-1,0]);
+    const ring = [];
+    for (let j = 0; j < 5; j++) {
+      const th = j/5*Math.PI*2;
+      ring.push(push([Math.sin(th),0,Math.cos(th)],[Math.sin(th),0,Math.cos(th)]));
+    }
+    for (let j = 0; j < 5; j++) {
+      const a = ring[j], b = ring[(j+1)%5];
+      idx.push(top,b,a, bottom,a,b);
+    }
+  }
+  const verts = new Float32Array(pos.length + nor.length);
+  for (let i = 0; i < pos.length/3; i++) {
+    verts.set(pos.slice(i*3,i*3+3), i*6);
+    verts.set(nor.slice(i*3,i*3+3), i*6+3);
+  }
+  return { verts, idx: new Uint32Array(idx) };
+}
+
+const shader = /* wgsl */`
+struct Uniforms {
+  viewProj: mat4x4<f32>,
+  camera: vec4<f32>,
+  lantern: vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> u: Uniforms;
+struct VSIn {
+  @location(0) pos: vec3<f32>,
+  @location(1) normal: vec3<f32>,
+  @location(2) i0: vec4<f32>,
+  @location(3) i1: vec4<f32>,
+  @location(4) i2: vec4<f32>,
+};
+struct VSOut {
+  @builtin(position) clip: vec4<f32>,
+  @location(0) world: vec3<f32>,
+  @location(1) normal: vec3<f32>,
+  @location(2) color: vec3<f32>,
+  @location(3) emissive: f32,
+};
+@vertex fn vsMain(v: VSIn) -> VSOut {
+  let scale = vec3<f32>(v.i0.w, v.i1.x, v.i1.y);
+  let rot = v.i1.z;
+  let c = cos(rot);
+  let s = sin(rot);
+  let local = v.pos * scale;
+  let rotated = vec3<f32>(local.x * c + local.z * s, local.y, -local.x * s + local.z * c);
+  let world = v.i0.xyz + rotated;
+  let nLocal = v.normal / max(scale, vec3<f32>(0.001));
+  let n = normalize(vec3<f32>(nLocal.x * c + nLocal.z * s, nLocal.y, -nLocal.x * s + nLocal.z * c));
+  var out: VSOut;
+  out.clip = u.viewProj * vec4<f32>(world, 1.0);
+  out.world = world;
+  out.normal = n;
+  out.color = vec3<f32>(v.i1.w, v.i2.x, v.i2.y);
+  out.emissive = v.i2.z;
+  return out;
+}
+@fragment fn fsMain(v: VSOut) -> @location(0) vec4<f32> {
+  let n = normalize(v.normal);
+  let moonDir = normalize(vec3<f32>(0.45, 0.85, -0.35));
+  let diffuse = max(dot(n, moonDir), 0.0);
+  let lanternVec = u.lantern.xyz - v.world;
+  let lanternDist = length(lanternVec);
+  let lanternDir = lanternVec / max(lanternDist, 0.001);
+  let lanternLight = max(dot(n, lanternDir), 0.0) * 2.8 / (1.0 + lanternDist * lanternDist * 0.055);
+  let viewDir = normalize(u.camera.xyz - v.world);
+  let halfDir = normalize(moonDir + viewDir);
+  let spec = pow(max(dot(n, halfDir), 0.0), 42.0) * 0.22;
+  var color = v.color * (0.30 + diffuse * 0.72) + v.color * lanternLight * vec3<f32>(1.0, 0.72, 0.34);
+  color += v.color * v.emissive;
+  color += vec3<f32>(spec);
+  let fog = smoothstep(34.0, 78.0, length(u.camera.xyz - v.world));
+  color = mix(color, vec3<f32>(0.035, 0.12, 0.27), fog * 0.72);
+  color = pow(color, vec3<f32>(0.92));
+  return vec4<f32>(color, 1.0);
+}`;
+
+async function start() {
+  if (!navigator.gpu) {
+    showOverlay('webgpu belum tersedia', 'browser ini belum menyediakan webgpu. coba chrome atau edge versi terbaru di desktop, atau mainkan versi 2d pixel buffer yang sebelumnya.');
+    document.querySelector('#gpu').textContent = 'gpu tidak tersedia';
+    return;
+  }
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) {
+    showOverlay('adapter webgpu tidak ditemukan', 'browser mengenal webgpu, tetapi tidak menemukan adapter grafis yang bisa dipakai di perangkat ini.');
+    return;
+  }
+  const device = await adapter.requestDevice();
+  device.addEventListener('uncapturederror', event => {
+    console.error(event.error);
+    showOverlay('error webgpu', String(event.error?.message || event.error));
+  });
+  const info = adapter.info || {};
+  document.querySelector('#gpu').textContent = `gpu ${info.description || info.device || info.vendor || 'webgpu'}`;
+  device.pushErrorScope('validation');
+  device.pushErrorScope('out-of-memory');
+  device.pushErrorScope('internal');
+  const context = canvas.getContext('webgpu');
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: 'opaque' });
+
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  const e = instance.exports;
+  e.__wasm_call_ctors?.();
+  const alloc = n => e.blood_alloc(n * 4, 4) >>> 0;
+  const caps = { spheres: 256, boxes: 128, cones: 160, cylinders: 192, stars: 192 };
+  const ptrs = {
+    state: alloc(64),
+    spheres: alloc(caps.spheres * 12),
+    boxes: alloc(caps.boxes * 12),
+    cones: alloc(caps.cones * 12),
+    cylinders: alloc(caps.cylinders * 12),
+    stars: alloc(caps.stars * 12)
+  };
+
+  const module = device.createShaderModule({ code: shader });
+  const compilation = await module.getCompilationInfo();
+  const shaderErrors = compilation.messages.filter(m => m.type === 'error');
+  if (shaderErrors.length) throw new Error(shaderErrors.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join('\n'));
+  const uniformBuffer = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const bindGroupLayout = device.createBindGroupLayout({
+    entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }]
+  });
+  const bindGroup = device.createBindGroup({
+    layout: bindGroupLayout,
+    entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+  });
+  const pipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+    vertex: {
+      module, entryPoint: 'vsMain',
+      buffers: [
+        { arrayStride: 24, attributes: [
+          { shaderLocation: 0, offset: 0, format: 'float32x3' },
+          { shaderLocation: 1, offset: 12, format: 'float32x3' }
+        ]},
+        { arrayStride: 48, stepMode: 'instance', attributes: [
+          { shaderLocation: 2, offset: 0, format: 'float32x4' },
+          { shaderLocation: 3, offset: 16, format: 'float32x4' },
+          { shaderLocation: 4, offset: 32, format: 'float32x4' }
+        ]}
+      ]
+    },
+    fragment: { module, entryPoint: 'fsMain', targets: [{ format }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }
+  });
+
+  const kinds = ['spheres','boxes','cones','cylinders','stars'];
+  const geoKind = { spheres:'sphere', boxes:'box', cones:'cone', cylinders:'cylinder', stars:'star' };
+  const drawables = {};
+  for (const kind of kinds) {
+    const g = geometry(geoKind[kind]);
+    const vertexBuffer = device.createBuffer({ size: g.verts.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(vertexBuffer, 0, g.verts);
+    const indexBuffer = device.createBuffer({ size: g.idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(indexBuffer, 0, g.idx);
+    const instanceBuffer = device.createBuffer({ size: caps[kind] * 48, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    drawables[kind] = { vertexBuffer, indexBuffer, instanceBuffer, indexCount: g.idx.length };
+  }
+
+  let depthTexture = null;
+  let qaTexture = null;
+  let qaDone = false;
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = qaMode ? 800 : Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const h = qaMode ? 450 : Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      depthTexture?.destroy();
+      depthTexture = device.createTexture({ size: [w,h], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      if (qaMode) {
+        qaTexture?.destroy();
+        qaTexture = device.createTexture({ size: [w,h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      }
+    }
+  }
+
+  async function readbackQa() {
+    const w = canvas.width, h = canvas.height;
+    const bytesPerRow = Math.ceil(w * 4 / 256) * 256;
+    const buffer = device.createBuffer({ size: bytesPerRow * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture: qaTexture }, { buffer, bytesPerRow }, [w, h]);
+    device.queue.submit([encoder.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    window.__qaStats = { stage: 'mapping', width: w, height: h, bytesPerRow };
+    await buffer.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(buffer.getMappedRange());
+    const image = new ImageData(w, h);
+    let nonClear = 0;
+    const colors = new Set();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const si = y * bytesPerRow + x * 4, di = (y * w + x) * 4;
+      let r = src[si], g = src[si+1], b = src[si+2];
+      if (format.startsWith('bgra')) { const tmp = r; r = b; b = tmp; }
+      image.data[di] = r; image.data[di+1] = g; image.data[di+2] = b; image.data[di+3] = 255;
+      if (!(r < 12 && g > 20 && g < 55 && b > 65 && b < 100)) nonClear++;
+      if ((x + y * w) % 997 === 0) colors.add((r<<16)|(g<<8)|b);
+    }
+    buffer.unmap();
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    out.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    out.getContext('2d').putImageData(image, 0, 0);
+    const shell = document.querySelector('.shell');
+    shell.insertBefore(out, shell.querySelector('.hud'));
+    window.__qaStats = { width: w, height: h, nonClear, sampledColors: colors.size, format };
+    paused = true;
+  }
+  let last = performance.now(), fpsCount = 0, fpsTime = last, tickTotal = 0, tickCount = 0;
+  let camX = 0, camZ = 8;
+  overlay.classList.remove('show');
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(50, Math.max(1, now - last));
+    last = now;
+    if (paused) return;
+    resize();
+    let input = touchBits;
+    for (const code of keys) input |= keyBits[code] || 0;
+    if (restartQueued) { input |= 32; restartQueued = false; }
+    const t0 = performance.now();
+    const total = e.tick3d(
+      ptrs.state, 64,
+      ptrs.spheres, caps.spheres * 12,
+      ptrs.boxes, caps.boxes * 12,
+      ptrs.cones, caps.cones * 12,
+      ptrs.cylinders, caps.cylinders * 12,
+      ptrs.stars, caps.stars * 12,
+      input, Math.round(dt)
+    ) >>> 0;
+    tickTotal += performance.now() - t0; tickCount++;
+    const s = new Float32Array(e.memory.buffer, ptrs.state, 64);
+    const counts = { spheres:s[40], boxes:s[41], cones:s[42], cylinders:s[43], stars:s[44] };
+    for (const kind of kinds) {
+      const count = Math.min(caps[kind], Math.round(counts[kind]));
+      if (count > 0) {
+        const data = new Float32Array(e.memory.buffer, ptrs[kind], count * 12).slice();
+        device.queue.writeBuffer(drawables[kind].instanceBuffer, 0, data);
+      }
+    }
+    camX += (s[6] - camX) * 0.045;
+    camZ += (s[7] - camZ) * 0.045;
+    const eye = [camX, 17.5, camZ + 21.5];
+    const center = [camX, 0.4, camZ - 2.2];
+    const viewProj = multiply(perspective(0.84, canvas.width / canvas.height, 0.1, 160), lookAt(eye, center, [0,1,0]));
+    const uniforms = new Float32Array(24);
+    uniforms.set(viewProj, 0);
+    uniforms.set([...eye, now / 1000], 16);
+    uniforms.set([s[11], 1.9, s[12], 1], 20);
+    device.queue.writeBuffer(uniformBuffer, 0, uniforms);
+
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{
+        view: qaMode ? qaTexture.createView() : context.getCurrentTexture().createView(),
+        clearValue: { r: 0.025, g: 0.10, b: 0.25, a: 1 },
+        loadOp: 'clear', storeOp: 'store'
+      }],
+      depthStencilAttachment: {
+        view: depthTexture.createView(),
+        depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store'
+      }
+    });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    for (const kind of kinds) {
+      const count = Math.min(caps[kind], Math.round(counts[kind]));
+      if (!count) continue;
+      const d = drawables[kind];
+      pass.setVertexBuffer(0, d.vertexBuffer);
+      pass.setVertexBuffer(1, d.instanceBuffer);
+      pass.setIndexBuffer(d.indexBuffer, 'uint32');
+      pass.drawIndexed(d.indexCount, count);
+    }
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    if (s[1] === 3) {
+      Promise.all([device.popErrorScope(), device.popErrorScope(), device.popErrorScope()]).then(errors => {
+        window.__gpuErrors = errors.map(e => e ? String(e.message || e) : null);
+        const first = errors.find(Boolean);
+        if (first) showOverlay('error webgpu', String(first.message || first));
+      });
+    }
+    if (qaMode && !qaDone && s[1] >= 45) {
+      qaDone = true;
+      readbackQa().catch(err => { window.__qaStats = { error: String(err?.message || err) }; });
+    }
+
+    document.querySelector('#score').textContent = Math.round(s[3]);
+    document.querySelector('#collected').textContent = Math.round(s[15]);
+    document.querySelector('#lives').textContent = '♥'.repeat(Math.round(s[4])) || '—';
+    document.querySelector('#time').textContent = Math.ceil(s[2] / 1000);
+    document.querySelector('#instances').textContent = `instance ${total} (${kinds.map(k=>Math.round(counts[k])).join('/')})`;
+    window.__kepiDebug = { total, counts, state: [...s], firstSphere: [...new Float32Array(e.memory.buffer, ptrs.spheres, 12)], canvas: [canvas.width, canvas.height] };
+    if (s[15] > prevCollected) { beep(880); setTimeout(() => beep(1320), 70); }
+    if (s[4] < prevLives) beep(180, 0.16, 'triangle');
+    prevCollected = s[15]; prevLives = s[4];
+    if (s[5] !== 0) {
+      showOverlay(s[5] === 1 ? 'waktu selesai' : 'kepi kelelahan',
+        `skor ${Math.round(s[3])}, lentera terkumpul ${Math.round(s[15])}. tekan space atau tombol di bawah untuk main lagi.`, true);
+    } else overlay.classList.remove('show');
+
+    fpsCount++;
+    if (now - fpsTime >= 500) {
+      document.querySelector('#fps').textContent = `fps ${Math.round(fpsCount * 1000 / (now - fpsTime))}`;
+      document.querySelector('#tickMs').textContent = `tick blood ${(tickTotal / Math.max(1, tickCount)).toFixed(3)} ms`;
+      fpsCount = 0; fpsTime = now; tickTotal = 0; tickCount = 0;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+start().catch(err => {
+  console.error(err);
+  showOverlay('webgpu gagal dimulai', String(err?.message || err));
+});
+</script>
+</body>
+</html>

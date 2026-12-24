@@ -1,0 +1,329 @@
+namespace kepi_lentera
+
+// Prototype question: can Blood own the game logic and every rendered pixel,
+// with only a thin browser host for input, canvas blitting, and HUD text?
+// State lives in a JS-owned byte buffer so the Wasm module stays stateless
+// and restartable. All state fields are little-endian u32 values.
+
+fn get32(s: [u8], off: u64) -> u32 {
+    s[off].to_u32() + s[off + 1u64].to_u32() * 256u32 + s[off + 2u64].to_u32() * 65536u32 + s[off + 3u64].to_u32() * 16777216u32
+}
+
+fn set32(mut s: [u8], off: u64, v: u32) {
+    s[off] = (v & 255u32).to_u8()
+    s[off + 1u64] = ((v >> 8u32) & 255u32).to_u8()
+    s[off + 2u64] = ((v >> 16u32) & 255u32).to_u8()
+    s[off + 3u64] = ((v >> 24u32) & 255u32).to_u8()
+}
+
+fn abs64(v: i64) -> i64 { if v < 0 { 0 - v } else { v } }
+
+fn clamp64(v: i64, lo: i64, hi: i64) -> i64 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+fn rng_next(mut s: [u8]) -> u32 {
+    let x = get32(s, 48u64)
+    x = x ^ (x << 13u32)
+    x = x ^ (x >> 17u32)
+    x = x ^ (x << 5u32)
+    if x == 0u32 { x = 2463534242u32 }
+    set32(mut s, 48u64, x)
+    x
+}
+
+fn spawn_lantern(mut s: [u8]) {
+    let r1 = rng_next(mut s)
+    let r2 = rng_next(mut s)
+    set32(mut s, 40u64, 42u32 + (r1 % 396u32))
+    set32(mut s, 44u64, 72u32 + (r2 % 148u32))
+}
+
+fn reset(mut s: [u8]) {
+    for i in 0..64u64 { set32(mut s, i * 4u64, 0u32) }
+    set32(mut s, 0u64, 1u32)
+    set32(mut s, 8u64, 60000u32)
+    set32(mut s, 16u64, 3u32)
+    set32(mut s, 24u64, 2400u32)
+    set32(mut s, 28u64, 1780u32)
+    set32(mut s, 32u64, 1000u32)
+    set32(mut s, 36u64, 1000u32)
+    set32(mut s, 48u64, 305419896u32)
+    spawn_lantern(mut s)
+    for j in 0..5u64 {
+        let base = 64u64 + j * 16u64
+        set32(mut s, base, (20u64 + j * 88u64).to_u32() * 10u32 + 1000u32)
+        set32(mut s, base + 4u64, (78u64 + (j * 53u64) % 130u64).to_u32())
+        set32(mut s, base + 8u64, (j * 37u64).to_u32())
+        set32(mut s, base + 12u64, 7u32 + j.to_u32())
+    }
+}
+
+fn px(mut fb: [u8], x: i64, y: i64, color: u32) {
+    if x >= 0 && x < 480 && y >= 0 && y < 270 {
+        let i = ((y * 480 + x) * 4).to_u64()
+        fb[i] = ((color >> 16u32) & 255u32).to_u8()
+        fb[i + 1u64] = ((color >> 8u32) & 255u32).to_u8()
+        fb[i + 2u64] = (color & 255u32).to_u8()
+        fb[i + 3u64] = 255u8
+    }
+}
+
+fn rect(mut fb: [u8], x: i64, y: i64, w: i64, h: i64, color: u32) {
+    for yy in y..y + h {
+        for xx in x..x + w { px(mut fb, xx, yy, color) }
+    }
+}
+
+fn ellipse(mut fb: [u8], cx: i64, cy: i64, rx: i64, ry: i64, color: u32) {
+    for yy in cy - ry..cy + ry + 1 {
+        for xx in cx - rx..cx + rx + 1 {
+            let dx = xx - cx
+            let dy = yy - cy
+            if dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry {
+                px(mut fb, xx, yy, color)
+            }
+        }
+    }
+}
+
+fn circle(mut fb: [u8], cx: i64, cy: i64, r: i64, color: u32) {
+    ellipse(mut fb, cx, cy, r, r, color)
+}
+
+fn dome(mut fb: [u8], cx: i64, cy: i64, r: i64, color: u32) {
+    for yy in cy - r..cy + 1 {
+        for xx in cx - r..cx + r + 1 {
+            let dx = xx - cx
+            let dy = yy - cy
+            if dx * dx + dy * dy <= r * r { px(mut fb, xx, yy, color) }
+        }
+    }
+}
+
+fn line(mut fb: [u8], x0: i64, y0: i64, x1: i64, y1: i64, thick: i64, color: u32) {
+    let steps = abs64(x1 - x0)
+    if abs64(y1 - y0) > steps { steps = abs64(y1 - y0) }
+    if steps == 0 { steps = 1 }
+    for i in 0..steps + 1 {
+        let x = x0 + (x1 - x0) * i / steps
+        let y = y0 + (y1 - y0) * i / steps
+        rect(mut fb, x - thick / 2, y - thick / 2, thick, thick, color)
+    }
+}
+
+fn diamond(mut fb: [u8], cx: i64, cy: i64, r: i64, color: u32) {
+    for yy in cy - r..cy + r + 1 {
+        let half = r - abs64(yy - cy)
+        rect(mut fb, cx - half, yy, half * 2 + 1, 1, color)
+    }
+}
+
+fn draw_background(mut fb: [u8], frame: u32) {
+    for y in 0..270i64 {
+        let t = y * 100 / 270
+        let r = (8 + t * 10 / 100).to_u32()
+        let g = (35 + t * 55 / 100).to_u32()
+        let b = (82 + t * 45 / 100).to_u32()
+        rect(mut fb, 0, y, 480, 1, r * 65536u32 + g * 256u32 + b)
+    }
+    circle(mut fb, 420, 42, 25, 0xD9E7FFu32)
+    circle(mut fb, 410, 35, 22, 0x10295Eu32)
+    for i in 0..42u64 {
+        let x = ((i * 97u64 + 31u64) % 480u64).to_i64()
+        let y = ((i * 53u64 + 17u64) % 190u64).to_i64()
+        if (frame / 18u32 + i.to_u32()) % 4u32 != 0u32 {
+            rect(mut fb, x, y, 2, 2, 0xBFE3FFu32)
+        }
+    }
+    for i in 0..26u64 {
+        let x = ((i * 83u64 + 19u64) % 480u64).to_i64()
+        let y = 258 - ((frame / 2u32 + i.to_u32() * 37u32) % 220u32).to_i64()
+        circle(mut fb, x, y, 2 + (i % 3u64).to_i64(), 0x2B6F91u32)
+        circle(mut fb, x - 1, y - 1, 1, 0xBFEFFFu32)
+    }
+    ellipse(mut fb, 70, 292, 170, 58, 0x0B3D57u32)
+    ellipse(mut fb, 405, 296, 190, 64, 0x0A3650u32)
+    rect(mut fb, 0, 246, 480, 24, 0xC9A86Au32)
+    rect(mut fb, 0, 246, 480, 4, 0xE4C98Au32)
+    for i in 0..14u64 {
+        let x = (i * 37u64 + 8u64).to_i64()
+        let sway = ((frame / 12u32 + i.to_u32()) % 5u32).to_i64() - 2
+        line(mut fb, x, 252, x + sway, 218 - (i % 4u64).to_i64() * 7, 4, 0x147A68u32)
+        line(mut fb, x + 7, 252, x + 12 - sway, 228 - (i % 3u64).to_i64() * 8, 3, 0x1B9478u32)
+    }
+}
+
+fn draw_lantern(mut fb: [u8], x: i64, y: i64, frame: u32) {
+    let pulse = ((frame / 8u32) % 5u32).to_i64()
+    circle(mut fb, x, y, 25 + pulse, 0x274B73u32)
+    circle(mut fb, x, y, 18 + pulse, 0x6B6335u32)
+    circle(mut fb, x, y, 12, 0xB98A2Eu32)
+    diamond(mut fb, x, y, 13, 0xFFD65Cu32)
+    diamond(mut fb, x, y, 7, 0xFFF0A6u32)
+    rect(mut fb, x - 1, y - 20, 3, 8, 0xFFD65Cu32)
+    rect(mut fb, x - 1, y + 13, 3, 8, 0xFFD65Cu32)
+    rect(mut fb, x - 20, y - 1, 8, 3, 0xFFD65Cu32)
+    rect(mut fb, x + 13, y - 1, 8, 3, 0xFFD65Cu32)
+}
+
+fn draw_jelly(mut fb: [u8], x: i64, y: i64, phase: u32, kind: u64) {
+    let body = if kind % 2u64 == 0u64 { 0xC77DFFu32 } else { 0xFF7BACu32 }
+    let light = if kind % 2u64 == 0u64 { 0xE8C7FFu32 } else { 0xFFC2D6u32 }
+    for t in 0..5i64 {
+        let tx = x - 14 + t * 7
+        let wave = ((phase / 6u32 + t.to_u32()) % 5u32).to_i64() - 2
+        line(mut fb, tx, y + 2, tx + wave, y + 17, 3, body)
+        line(mut fb, tx + wave, y + 17, tx - wave, y + 30, 3, body)
+    }
+    dome(mut fb, x, y + 3, 19, body)
+    dome(mut fb, x - 5, y - 1, 10, light)
+    rect(mut fb, x - 19, y + 2, 38, 4, body)
+    circle(mut fb, x - 7, y - 4, 3, 0x241332u32)
+    circle(mut fb, x + 7, y - 4, 3, 0x241332u32)
+    circle(mut fb, x - 8, y - 5, 1, 0xFFFFFFu32)
+    circle(mut fb, x + 6, y - 5, 1, 0xFFFFFFu32)
+}
+
+fn draw_kepi(mut fb: [u8], x: i64, y: i64, frame: u32, vx: i64, invuln: u32) {
+    ellipse(mut fb, x, y + 25, 32, 6, 0x8A6F45u32)
+    if invuln > 0u32 && (frame / 4u32) % 2u32 == 0u32 { return }
+    let bob = ((frame / 7u32) % 3u32).to_i64() - 1
+    let yy = y + bob
+    let lean = clamp64(vx / 12, 0 - 3, 3)
+    for side in 0..2i64 {
+        let dir = if side == 0 { 0 - 1 } else { 1 }
+        for leg in 0..3i64 {
+            let hipx = x + dir * (18 + leg * 3)
+            let hipy = yy + 10 + leg * 4
+            let footx = x + dir * (34 + leg * 4)
+            let footy = yy + 22 + ((frame / 5u32 + leg.to_u32()) % 3u32).to_i64()
+            line(mut fb, hipx, hipy, footx, footy, 5, 0xD95D26u32)
+        }
+        let clawx = x + dir * 34 + lean
+        let clawy = yy - 8 + bob
+        line(mut fb, x + dir * 20, yy + 2, clawx, clawy + 8, 7, 0xE96A2Cu32)
+        circle(mut fb, clawx, clawy, 13, 0xF2762Eu32)
+        circle(mut fb, clawx + dir * 8, clawy - 8, 8, 0xF2762Eu32)
+        circle(mut fb, clawx + dir * 13, clawy - 3, 6, 0x123B5Cu32)
+        circle(mut fb, clawx - 4, clawy - 5, 4, 0xFFB37Au32)
+    }
+    ellipse(mut fb, x + lean, yy, 29, 21, 0xF2762Eu32)
+    ellipse(mut fb, x + lean, yy + 8, 19, 12, 0xFFE3B3u32)
+    diamond(mut fb, x + lean, yy - 13, 6, 0xFFD65Cu32)
+    line(mut fb, x - 9 + lean, yy - 16, x - 12 + lean, yy - 29, 4, 0xD95D26u32)
+    line(mut fb, x + 9 + lean, yy - 16, x + 12 + lean, yy - 29, 4, 0xD95D26u32)
+    circle(mut fb, x - 12 + lean, yy - 31, 7, 0xFFFFFFu32)
+    circle(mut fb, x + 12 + lean, yy - 31, 7, 0xFFFFFFu32)
+    circle(mut fb, x - 11 + lean, yy - 30, 3, 0x17202Au32)
+    circle(mut fb, x + 13 + lean, yy - 30, 3, 0x17202Au32)
+    circle(mut fb, x - 18 + lean, yy + 3, 5, 0xFF9E9Eu32)
+    circle(mut fb, x + 18 + lean, yy + 3, 5, 0xFF9E9Eu32)
+    line(mut fb, x - 6 + lean, yy + 7, x + lean, yy + 11, 3, 0x7A3418u32)
+    line(mut fb, x + lean, yy + 11, x + 6 + lean, yy + 7, 3, 0x7A3418u32)
+}
+
+fn draw(mut s: [u8], mut fb: [u8]) {
+    let frame = get32(s, 4u64)
+    draw_background(mut fb, frame)
+    draw_lantern(mut fb, get32(s, 40u64).to_i64(), get32(s, 44u64).to_i64(), frame)
+    for j in 0..5u64 {
+        let base = 64u64 + j * 16u64
+        let phase = get32(s, base + 8u64)
+        let tri = (phase % 80u32).to_i64()
+        let wave = if tri < 40 { tri - 20 } else { 60 - tri }
+        draw_jelly(mut fb, (get32(s, base).to_i64() - 1000) / 10, get32(s, base + 4u64).to_i64() + wave / 3, phase, j)
+    }
+    let vx = get32(s, 32u64).to_i64() - 1000
+    draw_kepi(mut fb, get32(s, 24u64).to_i64() / 10, get32(s, 28u64).to_i64() / 10, frame, vx, get32(s, 52u64))
+}
+
+@export("tick") pub fn tick(mut state: [u8], mut fb: [u8], input: u32, dt_ms: u32) -> u32 {
+    if state.len() < 160u64 || fb.len() < 518400u64 { return 0u32 }
+    if get32(state, 0u64) != 1u32 { reset(mut state) }
+    if (input & 32u32) != 0u32 || (get32(state, 20u64) != 0u32 && (input & 16u32) != 0u32) {
+        reset(mut state)
+    }
+    set32(mut state, 4u64, get32(state, 4u64) + 1u32)
+    if get32(state, 20u64) == 0u32 {
+        let dt = clamp64(dt_ms.to_i64(), 8, 34)
+        let time_left = get32(state, 8u64).to_i64() - dt
+        if time_left <= 0 {
+            set32(mut state, 8u64, 0u32)
+            set32(mut state, 20u64, 1u32)
+        } else {
+            set32(mut state, 8u64, time_left.to_u32())
+        }
+        let x = get32(state, 24u64).to_i64()
+        let y = get32(state, 28u64).to_i64()
+        let vx = get32(state, 32u64).to_i64() - 1000
+        let vy = get32(state, 36u64).to_i64() - 1000
+        let ax = 0i64
+        let ay = 0i64
+        if (input & 1u32) != 0u32 { ax = ax - 3 }
+        if (input & 2u32) != 0u32 { ax = ax + 3 }
+        if (input & 4u32) != 0u32 { ay = ay - 3 }
+        if (input & 8u32) != 0u32 { ay = ay + 3 }
+        vx = (vx + ax) * 90 / 100
+        vy = (vy + ay) * 90 / 100
+        let cooldown = get32(state, 56u64)
+        if cooldown > 0u32 { set32(mut state, 56u64, cooldown - 1u32) }
+        if (input & 16u32) != 0u32 && cooldown == 0u32 && (ax != 0 || ay != 0) {
+            vx = vx + ax * 24
+            vy = vy + ay * 24
+            set32(mut state, 56u64, 80u32)
+            if get32(state, 52u64) < 18u32 { set32(mut state, 52u64, 18u32) }
+        }
+        vx = clamp64(vx, 0 - 78, 78)
+        vy = clamp64(vy, 0 - 70, 70)
+        let scale = dt * 100 / 16
+        x = clamp64(x + vx * scale / 100, 300, 4500)
+        y = clamp64(y + vy * scale / 100, 580, 2260)
+        set32(mut state, 24u64, x.to_u32())
+        set32(mut state, 28u64, y.to_u32())
+        set32(mut state, 32u64, (vx + 1000).to_u32())
+        set32(mut state, 36u64, (vy + 1000).to_u32())
+        let invuln = get32(state, 52u64)
+        if invuln > 0u32 { set32(mut state, 52u64, invuln - 1u32) }
+        let dx = x - get32(state, 40u64).to_i64() * 10
+        let dy = y - get32(state, 44u64).to_i64() * 10
+        if dx * dx + dy * dy < 90000 {
+            let collected = get32(state, 60u64) + 1u32
+            set32(mut state, 60u64, collected)
+            set32(mut state, 12u64, get32(state, 12u64) + 100u32 + collected * 10u32)
+            let bonus = get32(state, 8u64) + 2500u32
+            if bonus > 60000u32 { bonus = 60000u32 }
+            set32(mut state, 8u64, bonus)
+            spawn_lantern(mut state)
+        }
+        for j in 0..5u64 {
+            let base = 64u64 + j * 16u64
+            let jx = get32(state, base).to_i64() - 1000
+            let speed = get32(state, base + 12u64).to_i64() + get32(state, 60u64).to_i64() / 3
+            jx = jx - speed * scale / 100
+            if jx < 0 - 300 { jx = 5100 }
+            set32(mut state, base, (jx + 1000).to_u32())
+            set32(mut state, base + 8u64, get32(state, base + 8u64) + 1u32)
+            let phase = get32(state, base + 8u64)
+            let tri = (phase % 80u32).to_i64()
+            let wave = if tri < 40 { tri - 20 } else { 60 - tri }
+            let jy = (get32(state, base + 4u64).to_i64() + wave / 3) * 10
+            let cdx = x - jx
+            let cdy = y - jy
+            if get32(state, 52u64) == 0u32 && cdx * cdx + cdy * cdy < 67600 {
+                let lives = get32(state, 16u64)
+                if lives <= 1u32 {
+                    set32(mut state, 16u64, 0u32)
+                    set32(mut state, 20u64, 2u32)
+                } else {
+                    set32(mut state, 16u64, lives - 1u32)
+                }
+                set32(mut state, 52u64, 100u32)
+                set32(mut state, 32u64, (1000 + clamp64(cdx / 4, 0 - 60, 60)).to_u32())
+                set32(mut state, 36u64, (1000 + clamp64(cdy / 4, 0 - 50, 50)).to_u32())
+            }
+        }
+    }
+    draw(mut state, mut fb)
+    get32(state, 12u64) + get32(state, 16u64) * 65536u32 + get32(state, 20u64) * 16777216u32
+}

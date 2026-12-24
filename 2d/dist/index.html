@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kepi antar lentera, prototype blood</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #17365f, #071426 58%); color: #eef6ff; display: grid; place-items: center; padding: 20px; }
+  main { width: min(980px, 100%); }
+  header { display: flex; justify-content: space-between; gap: 16px; align-items: end; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: clamp(28px, 5vw, 48px); letter-spacing: -0.04em; }
+  .sub { margin: 6px 0 0; color: #b9d2ee; }
+  .badge { border: 1px solid #ffffff2e; background: #ffffff14; border-radius: 999px; padding: 8px 12px; white-space: nowrap; font-size: 13px; }
+  .shell { position: relative; border: 1px solid #ffffff2e; border-radius: 24px; overflow: hidden; box-shadow: 0 28px 80px #0009; background: #0a2447; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  .hud { position: absolute; inset: 14px 14px auto; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  .pill { background: #04101fd9; border: 1px solid #ffffff2e; border-radius: 999px; padding: 8px 12px; font-weight: 750; backdrop-filter: blur(8px); }
+  .overlay { position: absolute; inset: 0; display: none; place-items: center; text-align: center; background: #04101f99; padding: 24px; }
+  .overlay.show { display: grid; }
+  .overlay h2 { margin: 0 0 8px; font-size: clamp(30px, 6vw, 56px); }
+  .overlay p { margin: 0 0 18px; color: #d7e9ff; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 11px 18px; font-weight: 800; cursor: pointer; background: #ffd65c; color: #442b00; }
+  button:active { transform: translateY(1px); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 14px; color: #c8dcf5; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat { background: #ffffff12; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+  .touch { display: none; margin-top: 14px; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 6px; }
+  .pad button, .dash { background: #ffffff1c; color: white; border: 1px solid #ffffff30; padding: 0; touch-action: none; user-select: none; }
+  .pad .up { grid-column: 2; } .pad .left { grid-column: 1; grid-row: 2; }
+  .pad .right { grid-column: 3; grid-row: 2; } .pad .down { grid-column: 2; grid-row: 3; }
+  .dash { width: 92px; height: 92px; border-radius: 50%; background: #ffd65c; color: #442b00; }
+  kbd { background: #ffffff1c; border: 1px solid #ffffff2e; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; }
+  @media (pointer: coarse), (max-width: 720px) { .touch { display: grid; } header { align-items: start; flex-direction: column; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>kepi antar lentera</h1>
+      <p class="sub">prototype game browser kecil. logic dan semua pixel frame digambar oleh blood yang dikompilasi ke webassembly.</p>
+    </div>
+    <div class="badge">blood 0.0.22 · wasm 9.9 KB</div>
+  </header>
+
+  <section class="shell" aria-label="game kepi antar lentera">
+    <canvas id="game" width="480" height="270"></canvas>
+    <div class="hud">
+      <div class="pill">skor <span id="score">0</span></div>
+      <div class="pill">lentera <span id="collected">0</span></div>
+      <div class="pill"><span id="lives">♥♥♥</span> · <span id="time">60</span> dtk</div>
+    </div>
+    <div class="overlay" id="overlay">
+      <div>
+        <h2 id="overlayTitle">selesai</h2>
+        <p id="overlayText"></p>
+        <button id="again">main lagi</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="bar">
+    <div>bergerak tombol panah atau <kbd>wasd</kbd> · dash <kbd>space</kbd> · ulang <kbd>r</kbd> · jeda <kbd>p</kbd></div>
+    <div class="stats">
+      <span class="stat" id="fps">fps -</span>
+      <span class="stat" id="tickMs">tick blood - ms</span>
+      <span class="stat" id="pos">posisi -</span>
+    </div>
+  </div>
+
+  <div class="touch" aria-label="kontrol sentuh">
+    <div class="pad">
+      <button class="up" data-bit="4" aria-label="atas">↑</button>
+      <button class="left" data-bit="1" aria-label="kiri">←</button>
+      <button class="right" data-bit="2" aria-label="kanan">→</button>
+      <button class="down" data-bit="8" aria-label="bawah">↓</button>
+    </div>
+    <div></div>
+    <button class="dash" data-bit="16">dash</button>
+  </div>
+</main>
+
+<script>
+const W = 480, H = 270, FB_LEN = W * H * 4, STATE_LEN = 256;
+const wasmBase64 = "AGFzbQEAAAABZxBgAABgAn9/AGABfgF/YAF/AX9gAn9/AX9gAX8AYAABf2AFf35+fn4AYAF+AX5gBX9+fn5/AGAGf35+fn5/AGAEf35+fwBgA39+fgF/YAd/fn5+fn5/AGADf35/AGAGf39/f39/AX8DHx4AAQECAwQFAAQBBgcAAQEBCAkKCQoJCwwNBQ4FAw8EBQFwAQEBBQMBABEGCQF/AUGAgMAACwdYBgZtZW1vcnkCABFfX3dhc21fY2FsbF9jdG9ycwAAC2Jsb29kX2FsbG9jAAgKYmxvb2RfZnJlZQAJFV9fYmxvb2RfbGFzdF90cmFwX3B0cgAKBHRpY2sAHQrjTB4CAAt5AQF/IAAoAhAhAgJAIAAoAhQiAEUNACAAIAI2AhALAkACQCACRQ0AIAIgADYCFAwBCyABQR4gAWciAmt2QQFxIAJBAXRrQTRqIgJBAnRBpIDAgABqIAA2AgAgAA0AQQBBACkDgILAgABCfiACrYmDNwOAgsCAAA8LC7sBAQN/IABBADYCDCAAIAFBAnI2AgAgASAAaiICQXxqIAE2AgAgACABQR4gAWciA2t2QQFxIANBAXRrQTRqIgNBAnRBpIDAgABqIgQoAgAiATYCFCAAQQA2AhAgBCAANgIAAkAgAUUNACABIAA2AhALQQBBACkDgILAgABCASADrYaENwOAgsCAAAJAIAJBACgCnIDAgABHDQBBACAANgKggMCAAA8LIAIgAigCAEF9cUEAQQIgABtyNgIAC0QBA38CQAJAIABC8P///w9WDQBBASEBIACnQX9qQRB2IgI/ACIDSQ0BQQEhASACIANrQQFqQABBf0cNAQtBACEBCyABC5sBAQV/AkACQCAAQSBJDQAgAEEPcQ0AQQAoApyAwIAAIgEgAE0NACAAQXBqIgJBACgCmIDAgAAiA0kNACACKAIMQcyCyZEERw0AQSAhBAJAIAIoAgAiBUEERw0AIAIgA00NASAAQWBqIgIoAgAhBUEwIQQLIAVBcHEiACABIAJrSw0AIAVBDXFBAUcNACAAIARPDQELQQAhAgsgAgu1BQMEfwZ+A39BACECAkAgAUGAgICABEsNACABaUEBRw0AIABBASAAQQFLGyIAIAFBECABQRBLGyIDaiIBIABJDQAgAUEASA0AQQApA4CCwIAAQn8gAEEPakFwcSIEQRBqIgVBHiAFZyIBa3ZBAXEgAUEBdGtBNGqthoMhBiADrSIHQg98IQhCACAHfSEJIAStIQoCQAJAA0AgBlANASAGeqdBAnRBpIDAgABqIQFBACECAkACQANAIAJBP0sNASABKAIAIgFFDQECQCABKAIAQXBxIgAgBUkNACAIIAGtIgd8IAmDIgsgCnwgAK0gB3xYDQMLIAJBAWohAiABQRRqIQEMAAsLIAZCf3wgBoMhBgwBCwsgASAAEIGAgIAAIAAgAWohAAwBC0EAIQJBACgCnIDAgAAiAyEAAkAgAw0AQaCCwIAAQRBBoILAgABBEEsbrUIPfELw////H4MiB0Lw////D1YNAiAHpyEACwJAIAhBACgCoIDAgAAiBSAAIAUbIgGtfCAJgyILIAp8IgggAK0iB1gNAEEAIQIgCCEHIAgQg4CAgABBAXFFDQILAkAgAw0AQQAgADYCmIDAgAALAkAgBUUNACAFIAAgBWsQgYCAgAALQQAgB6ciADYCnIDAgABBAEEANgKggMCAAAsgC6ciAkFwaiIFIAEgBSABayIDQR9LIgwbIg0gBCACaiIEIAAgACAEayIOQR9LGyANa0EBQQMgDBtyNgIAAkACQCADQRBHDQAgDUEANgIMIAVBzILJkQQ2AgwgBUEENgIADAELIAVBzILJkQQ2AgwgA0EgSQ0AIAEgAxCCgICAAAsCQCAOQSBJDQAgBCAOEIKAgIAAIAIPCwJAIABBACgCnIDAgABHDQBBAEEANgKggMCAACACDwsgACAAKAIAQQJyNgIACyACC7YBAQN/AkACQCAARQ0AIAAQhICAgAAiAUUNASABKAIAIQIgAEFwaiIAQQA2AgwgAEEANgIAIAFBADYCACACQXBxIQACQCACQQJxDQAgASABQXxqKAIAIgJrIgEgAhCBgICAACACIABqIQALAkAgACABaiICQQAoApyAwIAATw0AIAIoAgAiA0EBcQ0AIAIgA0FwcSIDEIGAgIAAIAMgAGohAAsgASAAEIKAgIAACw8LEIeAgIAAAAsJABCMgICAAAALDAAgACABEIWAgIAACwoAIAAQhoCAgAALCABBiILAgAALdQECfiAAIANCIIgiBSABQiCIIgZ+IAIgA358IAQgAX58IANC/////w+DIgMgAUL/////D4MiAX4iAkIgiCADIAZ+fCIDQiCIfCAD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";
+const bytes = Uint8Array.from(atob(wasmBase64), c => c.charCodeAt(0));
+const canvas = document.querySelector('#game');
+const ctx = canvas.getContext('2d', { alpha: false });
+const image = ctx.createImageData(W, H);
+const keys = new Set();
+let touchBits = 0, paused = false, restartQueued = false;
+let last = performance.now(), fpsCount = 0, fpsTime = last, tickTotal = 0, tickCount = 0;
+let prevCollected = 0, prevLives = 3, audio = null;
+
+const keyBits = { ArrowLeft:1, KeyA:1, ArrowRight:2, KeyD:2, ArrowUp:4, KeyW:4, ArrowDown:8, KeyS:8, Space:16 };
+addEventListener('keydown', e => {
+  if (keyBits[e.code]) { keys.add(e.code); e.preventDefault(); }
+  if (e.code === 'KeyR') restartQueued = true;
+  if (e.code === 'KeyP') paused = !paused;
+});
+addEventListener('keyup', e => keys.delete(e.code));
+for (const btn of document.querySelectorAll('[data-bit]')) {
+  const bit = Number(btn.dataset.bit);
+  const on = e => { e.preventDefault(); touchBits |= bit; btn.setPointerCapture?.(e.pointerId); };
+  const off = e => { e.preventDefault(); touchBits &= ~bit; };
+  btn.addEventListener('pointerdown', on);
+  btn.addEventListener('pointerup', off);
+  btn.addEventListener('pointercancel', off);
+}
+document.querySelector('#again').addEventListener('click', () => restartQueued = true);
+
+function beep(freq, dur = 0.09, type = 'sine') {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch {}
+}
+
+WebAssembly.instantiate(bytes, {}).then(({ instance }) => {
+  const e = instance.exports;
+  e.__wasm_call_ctors?.();
+  const statePtr = e.blood_alloc(STATE_LEN, 4) >>> 0;
+  const fbPtr = e.blood_alloc(FB_LEN, 4) >>> 0;
+  if (!statePtr || !fbPtr) throw new Error('blood_alloc gagal');
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(50, Math.max(1, now - last));
+    last = now;
+    if (paused) return;
+    let input = touchBits;
+    for (const code of keys) input |= keyBits[code] || 0;
+    if (restartQueued) { input |= 32; restartQueued = false; }
+    const t0 = performance.now();
+    e.tick(statePtr, STATE_LEN, fbPtr, FB_LEN, input, Math.round(dt));
+    tickTotal += performance.now() - t0; tickCount++;
+    image.data.set(new Uint8Array(e.memory.buffer, fbPtr, FB_LEN));
+    ctx.putImageData(image, 0, 0);
+
+    const s = new DataView(e.memory.buffer, statePtr, STATE_LEN);
+    const get = off => s.getUint32(off, true);
+    const score = get(12), lives = get(16), mode = get(20), collected = get(60);
+    document.querySelector('#score').textContent = score;
+    document.querySelector('#collected').textContent = collected;
+    document.querySelector('#lives').textContent = '♥'.repeat(lives) || '—';
+    document.querySelector('#time').textContent = Math.ceil(get(8) / 1000);
+    document.querySelector('#pos').textContent = `posisi ${Math.round(get(24)/10)}, ${Math.round(get(28)/10)}`;
+    if (collected > prevCollected) { beep(880); setTimeout(() => beep(1320), 70); }
+    if (lives < prevLives) beep(180, 0.16, 'triangle');
+    prevCollected = collected; prevLives = lives;
+    const overlay = document.querySelector('#overlay');
+    if (mode !== 0) {
+      overlay.classList.add('show');
+      document.querySelector('#overlayTitle').textContent = mode === 1 ? 'waktu selesai' : 'kepi kelelahan';
+      document.querySelector('#overlayText').textContent = `skor ${score}, lentera terkumpul ${collected}. tekan space atau tombol di bawah untuk main lagi.`;
+    } else overlay.classList.remove('show');
+
+    fpsCount++;
+    if (now - fpsTime >= 500) {
+      document.querySelector('#fps').textContent = `fps ${Math.round(fpsCount * 1000 / (now - fpsTime))}`;
+      document.querySelector('#tickMs').textContent = `tick blood ${(tickTotal / Math.max(1, tickCount)).toFixed(2)} ms`;
+      fpsCount = 0; fpsTime = now; tickTotal = 0; tickCount = 0;
+    }
+  }
+  requestAnimationFrame(frame);
+}).catch(err => {
+  document.querySelector('#overlay').classList.add('show');
+  document.querySelector('#overlayTitle').textContent = 'wasm gagal dimuat';
+  document.querySelector('#overlayText').textContent = String(err);
+});
+</script>
+</body>
+</html>
