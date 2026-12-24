@@ -9,7 +9,7 @@
 
 ## Agent skills
 
-For any game-development task, load the `gamedev-router` skill first (installed subset in `~/workspace/custom-skills/`: threejs-scene-setup, threejs-materials-lighting, threejs-gltf-loading, web-game-playtest, game-feel, game-visuals, performance-optimization, camera-systems, input-systems, maximizing-game-feel, smoke-testing-web-games, auditing-game-screen-readability) and follow the skill it points to. Blood keeps owning simulation; the browser host owns presentation.
+For any game-development task, load the `gamedev-router` skill first (installed subset in `~/workspace/custom-skills/`: threejs-scene-setup, threejs-materials-lighting, threejs-gltf-loading, web-game-playtest, game-feel, game-visuals, performance-optimization, camera-systems, input-systems, maximizing-game-feel, smoke-testing-web-games, auditing-game-screen-readability) and follow the skill it points to. Blood (Blood Lang) is the permanent core of this project by owner decision (24 Dec 2026): simulation, physics, collisions, spawning, scoring, animation state, and scene production stay in Blood compiled to WebAssembly. Do not migrate gameplay logic to JavaScript/TypeScript or another engine. The browser host only owns presentation (rendering, input, HUD, sound) and may use WebGPU or three.js for that layer.
 
 ### Issue tracker
 
