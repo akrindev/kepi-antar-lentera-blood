@@ -67,7 +67,7 @@ fn hash01(n: u64) -> f32 {
 fn spawn_lantern(mut s: [f32]) {
     let n = s[15].to_u64() + s[1].to_u64() / 97u64 + 11u64
     let a = hash01(n * 2u64 + 1u64) * 6.2831853f32
-    let r = 5.0f32 + hash01(n * 2u64 + 2u64) * 16.5f32
+    let r = 7.0f32 + hash01(n * 2u64 + 2u64) * 29.0f32
     s[11] = sinf(a) * r
     s[12] = cosf(a) * r
 }
@@ -78,14 +78,14 @@ fn reset(mut s: [f32]) {
     s[2] = 60000.0f32
     s[4] = 3.0f32
     s[6] = 0.0f32
-    s[7] = 11.0f32
+    s[7] = 19.0f32
     s[10] = 3.14159265f32
     spawn_lantern(mut s)
     for j in 0..5u64 {
         let base = 19u64 + j * 4u64
         let a = j.to_f32() * 1.2566371f32 + 0.5f32
-        s[base] = sinf(a) * 14.5f32
-        s[base + 1u64] = cosf(a) * 14.5f32
+        s[base] = sinf(a) * 25.0f32
+        s[base + 1u64] = cosf(a) * 25.0f32
         s[base + 2u64] = j.to_f32() * 1.37f32
         s[base + 3u64] = 0.55f32 + j.to_f32() * 0.09f32
     }
@@ -119,53 +119,119 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
     let nt = 0u64
 
     // lagoon, island, and shore
-    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.72f32, 0.0f32, 58.0f32, 1.1f32, 58.0f32, 0.0f32, 0.035f32, 0.22f32, 0.42f32, 0.04f32)
-    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.18f32, 0.0f32, 27.5f32, 1.15f32, 27.5f32, 0.0f32, 0.82f32, 0.66f32, 0.42f32, 0.0f32)
-    ny = emit(mut cylinders, ny, 0.0f32, 0.42f32, 0.0f32, 24.6f32, 0.28f32, 24.6f32, 0.0f32, 0.12f32, 0.48f32, 0.42f32, 0.0f32)
-    ny = emit(mut cylinders, ny, 0.0f32, 0.58f32, 0.0f32, 20.5f32, 0.18f32, 20.5f32, 0.0f32, 0.16f32, 0.58f32, 0.45f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.72f32, 0.0f32, 100.0f32, 1.1f32, 100.0f32, 0.0f32, 0.035f32, 0.22f32, 0.42f32, 0.04f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.0f32 - 0.18f32, 0.0f32, 47.5f32, 1.15f32, 47.5f32, 0.0f32, 0.82f32, 0.66f32, 0.42f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.42f32, 0.0f32, 42.6f32, 0.28f32, 42.6f32, 0.0f32, 0.12f32, 0.48f32, 0.42f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.58f32, 0.0f32, 35.5f32, 0.18f32, 35.5f32, 0.0f32, 0.16f32, 0.58f32, 0.45f32, 0.0f32)
     for i in 0..26u64 {
         let a = i.to_f32() * 0.24166097f32
-        let r = 25.8f32 + hash01(i + 300u64) * 0.8f32
+        let r = 44.6f32 + hash01(i + 300u64) * 0.8f32
         ns = emit(mut spheres, ns, sinf(a) * r, 0.18f32, cosf(a) * r, 0.75f32 + hash01(i + 301u64) * 0.7f32, 0.42f32, 0.65f32 + hash01(i + 302u64) * 0.6f32, a, 0.36f32, 0.43f32, 0.48f32, 0.0f32)
     }
-    for i in 0..14u64 {
+    for i in 0..22u64 {
         let a = i.to_f32() * 0.72f32 + 0.25f32
-        let r = 6.0f32 + (i % 4u64).to_f32() * 4.6f32
+        let r = 9.0f32 + (i % 5u64).to_f32() * 6.8f32
         ny = emit(mut cylinders, ny, sinf(a) * r, 0.72f32, cosf(a) * r, 1.15f32, 0.22f32, 1.15f32, a, 0.58f32, 0.62f32, 0.60f32, 0.0f32)
     }
 
     // seaweed, coral, distant islets, sky
     for i in 0..54u64 {
         let a = hash01(i + 400u64) * 6.2831853f32
-        let r = 14.0f32 + hash01(i + 401u64) * 10.0f32
+        let r = 24.0f32 + hash01(i + 401u64) * 17.0f32
         let h = 1.1f32 + hash01(i + 402u64) * 1.7f32
         nc = emit(mut cones, nc, sinf(a) * r, 0.65f32 + h * 0.5f32, cosf(a) * r, 0.22f32, h, 0.22f32, a + sinf(t * 1.7f32 + i.to_f32()) * 0.08f32, 0.05f32, 0.52f32, 0.38f32, 0.02f32)
     }
     for i in 0..24u64 {
         let a = hash01(i + 500u64) * 6.2831853f32
-        let r = 19.5f32 + hash01(i + 501u64) * 6.0f32
+        let r = 33.0f32 + hash01(i + 501u64) * 10.0f32
         let pink = i % 2u64 == 0u64
         ns = emit(mut spheres, ns, sinf(a) * r, 0.72f32, cosf(a) * r, 0.42f32, 0.30f32, 0.42f32, a, if pink { 0.98f32 } else { 0.62f32 }, if pink { 0.42f32 } else { 0.36f32 }, if pink { 0.58f32 } else { 0.95f32 }, 0.08f32)
     }
     for i in 0..6u64 {
         let a = i.to_f32() * 1.0471976f32 + 0.35f32
-        let r = 46.0f32 + (i % 2u64).to_f32() * 8.0f32
+        let r = 78.0f32 + (i % 2u64).to_f32() * 14.0f32
         nc = emit(mut cones, nc, sinf(a) * r, 1.6f32, cosf(a) * r, 5.5f32, 4.6f32, 5.5f32, a, 0.05f32, 0.25f32, 0.34f32, 0.0f32)
     }
-    ns = emit(mut spheres, ns, 24.0f32, 19.0f32, 0.0f32 - 34.0f32, 3.2f32, 3.2f32, 3.2f32, 0.0f32, 0.88f32, 0.92f32, 1.0f32, 0.55f32)
+    ns = emit(mut spheres, ns, 42.0f32, 32.0f32, 0.0f32 - 58.0f32, 5.2f32, 5.2f32, 5.2f32, 0.0f32, 0.88f32, 0.92f32, 1.0f32, 0.55f32)
     for i in 0..72u64 {
         let a = hash01(i + 600u64) * 6.2831853f32
-        let y = 13.0f32 + hash01(i + 601u64) * 24.0f32
-        let r = 42.0f32 + hash01(i + 602u64) * 14.0f32
+        let y = 22.0f32 + hash01(i + 601u64) * 40.0f32
+        let r = 72.0f32 + hash01(i + 602u64) * 24.0f32
         let tw = 0.10f32 + hash01(i + 603u64) * 0.13f32 + sinf(t * 2.0f32 + i.to_f32()) * 0.025f32
         nt = emit(mut stars, nt, sinf(a) * r, y, cosf(a) * r, tw, tw, tw, t + i.to_f32(), 0.78f32, 0.88f32, 1.0f32, 0.85f32)
     }
     for i in 0..30u64 {
         let a = hash01(i + 700u64) * 6.2831853f32
-        let r = 26.5f32 + hash01(i + 701u64) * 10.0f32
+        let r = 45.0f32 + hash01(i + 701u64) * 18.0f32
         let y = 0.4f32 + ((frame * 0.025f32 + i.to_f32() * 0.83f32) % 5.0f32)
         let rad = 0.13f32 + hash01(i + 702u64) * 0.18f32
         ns = emit(mut spheres, ns, sinf(a) * r, y, cosf(a) * r, rad, rad, rad, 0.0f32, 0.55f32, 0.85f32, 1.0f32, 0.25f32)
+    }
+
+
+    // dense detail pass: terrain bands, foam, grass, palms, flowers, shells, clouds
+    ny = emit(mut cylinders, ny, 0.0f32, 0.50f32, 0.0f32, 38.5f32, 0.16f32, 38.5f32, 0.0f32, 0.14f32, 0.54f32, 0.44f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.62f32, 0.0f32, 29.0f32, 0.14f32, 29.0f32, 0.0f32, 0.18f32, 0.62f32, 0.46f32, 0.0f32)
+    ny = emit(mut cylinders, ny, 0.0f32, 0.70f32, 0.0f32, 17.0f32, 0.12f32, 17.0f32, 0.0f32, 0.22f32, 0.68f32, 0.48f32, 0.0f32)
+    for i in 0..56u64 {
+        let a = i.to_f32() * 0.11219974f32
+        let foam_r = 46.2f32 + sinf(t * 1.6f32 + a * 7.0f32) * 0.55f32
+        nb = emit(mut boxes, nb, sinf(a) * foam_r, 0.30f32, cosf(a) * foam_r, 3.4f32, 0.14f32, 0.85f32, a, 0.82f32, 0.95f32, 1.0f32, 0.10f32)
+        let spark_r = 50.0f32 + hash01(i + 800u64) * 22.0f32
+        let spark_a = hash01(i + 801u64) * 6.2831853f32
+        let glint = 0.35f32 + clampf(sinf(t * 3.0f32 + i.to_f32() * 1.7f32), 0.0f32, 1.0f32) * 0.65f32
+        nb = emit(mut boxes, nb, sinf(spark_a) * spark_r, 0.02f32, cosf(spark_a) * spark_r, 1.5f32, 0.05f32, 0.28f32, spark_a, 0.45f32 * glint, 0.78f32 * glint, 1.0f32 * glint, 0.35f32 * glint)
+    }
+    for i in 0..240u64 {
+        let a = hash01(i + 900u64) * 6.2831853f32
+        let r = 6.0f32 + hash01(i + 901u64) * 34.0f32
+        let h = 0.55f32 + hash01(i + 902u64) * 0.95f32
+        let sway = sinf(t * 2.1f32 + i.to_f32() * 0.63f32) * 0.10f32
+        nc = emit(mut cones, nc, sinf(a) * r + sway, 0.72f32 + h * 0.5f32, cosf(a) * r, 0.13f32, h, 0.13f32, a + sway, 0.10f32 + hash01(i + 903u64) * 0.16f32, 0.55f32 + hash01(i + 904u64) * 0.25f32, 0.30f32, 0.0f32)
+    }
+    for i in 0..72u64 {
+        let a = hash01(i + 1000u64) * 6.2831853f32
+        let r = 8.0f32 + hash01(i + 1001u64) * 31.0f32
+        let warm = i % 3u64 == 0u64
+        ns = emit(mut spheres, ns, sinf(a) * r, 0.92f32, cosf(a) * r, 0.20f32, 0.16f32, 0.20f32, a, if warm { 1.0f32 } else { 0.95f32 }, if warm { 0.62f32 } else { 0.45f32 }, if warm { 0.25f32 } else { 0.72f32 }, 0.12f32)
+    }
+    for i in 0..16u64 {
+        let a = i.to_f32() * 0.3926991f32 + 0.21f32
+        let r = 27.0f32 + (i % 4u64).to_f32() * 3.8f32
+        let tx = sinf(a) * r
+        let tz = cosf(a) * r
+        let lean = sinf(a * 3.0f32) * 0.35f32
+        ny = emit(mut cylinders, ny, tx + lean * 0.5f32, 2.9f32, tz, 0.34f32, 4.6f32, 0.34f32, a, 0.42f32, 0.28f32, 0.16f32, 0.0f32)
+        ns = emit(mut spheres, ns, tx + lean, 5.25f32, tz, 0.55f32, 0.45f32, 0.55f32, a, 0.36f32, 0.24f32, 0.13f32, 0.0f32)
+        for f in 0..7u64 {
+            let fa = f.to_f32() * 0.8975979f32 + a
+            let droop = 0.55f32 + (f % 3u64).to_f32() * 0.18f32
+            nc = emit(mut cones, nc, tx + lean + sinf(fa) * 1.55f32, 5.55f32 - droop * 0.45f32 + sinf(t * 1.8f32 + f.to_f32() + i.to_f32()) * 0.08f32, tz + cosf(fa) * 1.55f32, 0.42f32, 3.1f32, 0.16f32, fa, 0.08f32, 0.48f32, 0.28f32, 0.0f32)
+        }
+    }
+    for i in 0..44u64 {
+        let a = hash01(i + 1100u64) * 6.2831853f32
+        let r = 12.0f32 + hash01(i + 1101u64) * 30.0f32
+        let sc = 0.35f32 + hash01(i + 1102u64) * 0.85f32
+        ns = emit(mut spheres, ns, sinf(a) * r, 0.78f32, cosf(a) * r, sc, sc * 0.55f32, sc * 0.8f32, a * 2.0f32, 0.34f32 + hash01(i + 1103u64) * 0.14f32, 0.40f32, 0.44f32, 0.0f32)
+    }
+    for i in 0..40u64 {
+        let a = hash01(i + 1200u64) * 6.2831853f32
+        let r = 34.0f32 + hash01(i + 1201u64) * 9.0f32
+        nt = emit(mut stars, nt, sinf(a) * r, 0.82f32, cosf(a) * r, 0.34f32, 0.14f32, 0.34f32, a * 3.0f32, 0.98f32, 0.62f32, 0.42f32, 0.05f32)
+    }
+    for i in 0..20u64 {
+        let a = hash01(i + 1300u64) * 6.2831853f32 + t * 0.006f32
+        let r = 48.0f32 + hash01(i + 1301u64) * 34.0f32
+        let cy = 24.0f32 + hash01(i + 1302u64) * 14.0f32
+        let cw = 4.5f32 + hash01(i + 1303u64) * 5.0f32
+        ns = emit(mut spheres, ns, sinf(a) * r, cy, cosf(a) * r, cw, cw * 0.32f32, cw * 0.55f32, a, 0.62f32, 0.72f32, 0.92f32, 0.08f32)
+        ns = emit(mut spheres, ns, sinf(a) * r + cw * 0.55f32, cy + 0.7f32, cosf(a) * r, cw * 0.62f32, cw * 0.28f32, cw * 0.45f32, a, 0.70f32, 0.79f32, 0.96f32, 0.08f32)
+    }
+    for i in 0..30u64 {
+        let a = i.to_f32() * 0.20943951f32
+        let r = 8.0f32 + (i % 6u64).to_f32() * 5.6f32
+        ny = emit(mut cylinders, ny, sinf(a + r * 0.05f32) * r, 0.76f32, cosf(a + r * 0.05f32) * r, 1.35f32, 0.16f32, 1.05f32, a, 0.66f32, 0.64f32, 0.58f32, 0.0f32)
     }
 
     // lantern star with glow and orbiting sparks
@@ -195,8 +261,8 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
     for j in 0..5u64 {
         let base = 19u64 + j * 4u64
         let phase = s[base + 2u64]
-        let jx = s[base] + sinf(phase) * 4.2f32
-        let jz = s[base + 1u64] + cosf(phase * 0.83f32) * 4.2f32
+        let jx = s[base] + sinf(phase) * 6.5f32
+        let jz = s[base + 1u64] + cosf(phase * 0.83f32) * 6.5f32
         let jy = 1.55f32 + sinf(t * 2.1f32 + j.to_f32() * 1.4f32) * 0.28f32
         let pink = j % 2u64 == 1u64
         let r = if pink { 1.0f32 } else { 0.72f32 }
@@ -327,7 +393,7 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
         }
         state[10] = wrap_pi(state[10] + state[49] * dt)
         // velocity steers toward the input direction: grip sideways, glide forward
-        let max_speed = if state[50] > 0.0f32 { 12.5f32 } else { 8.4f32 }
+        let max_speed = if state[50] > 0.0f32 { 17.0f32 } else { 11.5f32 }
         let steer = clampf(dt * if len > 0.0f32 { 3.4f32 } else { 2.1f32 }, 0.0f32, 1.0f32)
         state[8] = state[8] + (ix * max_speed - state[8]) * steer
         state[9] = state[9] + (iz * max_speed - state[9]) * steer
@@ -342,19 +408,19 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
             if state[13] < 18.0f32 { state[13] = 18.0f32 }
         }
         let speed = sqrtf(state[8] * state[8] + state[9] * state[9])
-        if speed > 13.0f32 {
-            state[8] = state[8] * 13.0f32 / speed
-            state[9] = state[9] * 13.0f32 / speed
+        if speed > 18.0f32 {
+            state[8] = state[8] * 18.0f32 / speed
+            state[9] = state[9] * 18.0f32 / speed
         }
         state[6] = state[6] + state[8] * dt
         state[7] = state[7] + state[9] * dt
         // soft shore: slide along the edge instead of stopping dead
         let dist = sqrtf(state[6] * state[6] + state[7] * state[7])
-        if dist > 23.6f32 {
+        if dist > 40.9f32 {
             let nx = state[6] / dist
             let nz = state[7] / dist
-            state[6] = nx * 23.6f32
-            state[7] = nz * 23.6f32
+            state[6] = nx * 40.9f32
+            state[7] = nz * 40.9f32
             let outward = state[8] * nx + state[9] * nz
             if outward > 0.0f32 {
                 state[8] = state[8] - nx * outward
@@ -387,8 +453,8 @@ fn draw_scene(mut s: [f32], mut spheres: [f32], mut boxes: [f32], mut cones: [f3
             let base = 19u64 + j * 4u64
             state[base + 2u64] = state[base + 2u64] + dt * state[base + 3u64] * (1.0f32 + state[15] * 0.035f32)
             let phase = state[base + 2u64]
-            let jx = state[base] + sinf(phase) * 4.2f32
-            let jz = state[base + 1u64] + cosf(phase * 0.83f32) * 4.2f32
+            let jx = state[base] + sinf(phase) * 6.5f32
+            let jz = state[base + 1u64] + cosf(phase * 0.83f32) * 6.5f32
             let cdx = state[6] - jx
             let cdz = state[7] - jz
             if state[13] <= 0.0f32 && cdx * cdx + cdz * cdz < 1.85f32 {

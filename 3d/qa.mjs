@@ -7,7 +7,7 @@ const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
 page.on('console', m => console.log('console', m.type(), m.text()));
 page.on('pageerror', e => console.log('pageerror', e.message));
 await page.goto(new URL('./dist/index.html?qa=1', import.meta.url).href);
-await page.waitForFunction(() => window.__qaStats, null, { timeout: 60000 }).catch(() => {}); console.log('qa', await page.evaluate(()=>({qa:window.__qaStats, errors:window.__gpuErrors})));
+await page.waitForFunction(() => window.__qaStats, null, { timeout: 25000 }).catch(() => {}); console.log('qa', await page.evaluate(()=>({qa:window.__qaStats, errors:window.__gpuErrors})));
 console.log('debug', await page.evaluate(() => window.__kepiDebug));
 console.log('stats', await page.evaluate(() => [...document.querySelectorAll('.stat')].map(e=>e.textContent)));
 await page.keyboard.down('ArrowUp');
