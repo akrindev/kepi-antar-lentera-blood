@@ -9,6 +9,8 @@
 
 ## Agent skills
 
+For any game-development task, load the `gamedev-router` skill first (installed subset in `~/workspace/custom-skills/`: threejs-scene-setup, threejs-materials-lighting, threejs-gltf-loading, web-game-playtest, game-feel, game-visuals, performance-optimization, camera-systems, input-systems, maximizing-game-feel, smoke-testing-web-games, auditing-game-screen-readability) and follow the skill it points to. Blood keeps owning simulation; the browser host owns presentation.
+
 ### Issue tracker
 
 Issues and specs live in GitHub Issues for `akrindev/kepi-antar-lentera-blood`. See `docs/agents/issue-tracker.md`.
