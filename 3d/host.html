@@ -2,37 +2,50 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>kepi antar lentera 3d, blood + webgpu</title>
 <style>
   :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #1b3d6e, #061426 60%); color: #eef6ff; display: grid; place-items: center; padding: 20px; }
-  main { width: min(1040px, 100%); }
-  header { display: flex; justify-content: space-between; gap: 16px; align-items: end; margin-bottom: 14px; }
-  h1 { margin: 0; font-size: clamp(28px, 5vw, 50px); letter-spacing: -0.04em; }
-  .sub { margin: 6px 0 0; color: #b9d2ee; max-width: 760px; }
-  .badge { border: 1px solid #ffffff2e; background: #ffffff14; border-radius: 999px; padding: 8px 12px; white-space: nowrap; font-size: 13px; }
-  .shell { position: relative; border: 1px solid #ffffff2e; border-radius: 24px; overflow: hidden; box-shadow: 0 28px 80px #0009; background: #0b2a52; }
-  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
-  .hud { position: absolute; inset: 14px 14px auto; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { margin: 0; height: 100dvh; overflow: hidden; background: #061426; color: #eef6ff; overscroll-behavior: none; touch-action: none; }
+  main { position: fixed; inset: 0; }
+  .shell { position: absolute; inset: 0; overflow: hidden; background: #0b2a52; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  header { position: absolute; z-index: 3; top: calc(10px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; justify-content: space-between; gap: 16px; align-items: start; pointer-events: none; text-shadow: 0 2px 14px #000c; }
+  h1 { margin: 0; font-size: clamp(20px, 3.2vw, 34px); letter-spacing: -0.04em; }
+  .sub { margin: 4px 0 0; color: #cfe4fb; max-width: 620px; font-size: 13px; }
+  .badge { border: 1px solid #ffffff2e; background: #04101fb8; border-radius: 999px; padding: 8px 12px; white-space: nowrap; font-size: 13px; backdrop-filter: blur(8px); }
+  .hud { position: absolute; z-index: 3; top: calc(76px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
   .pill { background: #04101fd9; border: 1px solid #ffffff2e; border-radius: 999px; padding: 8px 12px; font-weight: 750; backdrop-filter: blur(8px); }
-  .overlay { position: absolute; inset: 0; display: none; place-items: center; text-align: center; background: #04101f99; padding: 24px; }
+  #fullscreen { pointer-events: auto; background: #ffd65c; color: #442b00; }
+  .overlay { position: absolute; z-index: 4; inset: 0; display: none; place-items: center; text-align: center; background: #04101f99; padding: 24px; }
   .overlay.show { display: grid; }
   .overlay h2 { margin: 0 0 8px; font-size: clamp(30px, 6vw, 56px); }
   .overlay p { margin: 0 auto 18px; color: #d7e9ff; max-width: 620px; }
   button { font: inherit; border: 0; border-radius: 999px; padding: 11px 18px; font-weight: 800; cursor: pointer; background: #ffd65c; color: #442b00; }
-  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 14px; color: #c8dcf5; }
+  .bar { position: absolute; z-index: 3; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; color: #d7e9ff; pointer-events: none; text-shadow: 0 2px 12px #000d; font-size: 13px; }
   .stats { display: flex; flex-wrap: wrap; gap: 8px; }
-  .stat { background: #ffffff12; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; font-size: 13px; }
-  .touch { display: none; margin-top: 14px; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
-  .pad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 6px; }
-  .pad button, .dash { background: #ffffff1c; color: white; border: 1px solid #ffffff30; padding: 0; touch-action: none; user-select: none; }
+  .stat { background: #04101fb8; border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 10px; font-size: 13px; backdrop-filter: blur(8px); }
+  .touch { display: none; position: absolute; z-index: 3; left: calc(16px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); bottom: calc(64px + env(safe-area-inset-bottom)); grid-template-columns: 1fr auto 1fr; align-items: end; gap: 14px; pointer-events: none; }
+  .pad { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(3, 58px); gap: 6px; pointer-events: auto; }
+  .pad button, .dash { background: #04101fb8; color: white; border: 1px solid #ffffff38; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(8px); font-size: 20px; }
   .pad .up { grid-column: 2; } .pad .left { grid-column: 1; grid-row: 2; }
   .pad .right { grid-column: 3; grid-row: 2; } .pad .down { grid-column: 2; grid-row: 3; }
-  .dash { width: 92px; height: 92px; border-radius: 50%; background: #ffd65c; color: #442b00; }
+  .dash { width: 96px; height: 96px; border-radius: 50%; background: #ffd65cd9; color: #442b00; pointer-events: auto; font-size: 16px; }
   kbd { background: #ffffff1c; border: 1px solid #ffffff2e; border-bottom-width: 3px; border-radius: 6px; padding: 1px 6px; }
-  @media (pointer: coarse), (max-width: 720px) { .touch { display: grid; } header { align-items: start; flex-direction: column; } }
+  @media (pointer: coarse), (max-width: 720px) {
+    .touch { display: grid; bottom: calc(18px + env(safe-area-inset-bottom)); }
+    .sub, .badge, .bar .keys { display: none; }
+    .hud { top: calc(58px + env(safe-area-inset-top)); }
+    .pill { padding: 7px 9px; font-size: 12px; white-space: nowrap; }
+    .bar { display: none; }
+    .stat { font-size: 11px; padding: 6px 8px; }
+  }
+  @media (max-height: 500px) { .sub { display: none; } .hud { top: calc(54px + env(safe-area-inset-top)); } }
 </style>
 </head>
 <body>
@@ -50,6 +63,7 @@
     <div class="hud">
       <div class="pill">skor <span id="score">0</span></div>
       <div class="pill">lentera <span id="collected">0</span></div>
+      <button class="pill" id="fullscreen" type="button" aria-label="layar penuh">⛶ layar penuh</button>
       <div class="pill"><span id="lives">♥♥♥</span> · <span id="time">60</span> dtk</div>
     </div>
     <div class="overlay" id="overlay">
@@ -62,7 +76,7 @@
   </section>
 
   <div class="bar">
-    <div>bergerak tombol panah atau <kbd>wasd</kbd> · dash <kbd>space</kbd> · ulang <kbd>r</kbd> · jeda <kbd>p</kbd></div>
+    <div class="keys">bergerak tombol panah atau <kbd>wasd</kbd> · dash <kbd>space</kbd> · ulang <kbd>r</kbd> · jeda <kbd>p</kbd> · layar penuh <kbd>f</kbd></div>
     <div class="stats">
       <span class="stat" id="fps">fps -</span>
       <span class="stat" id="tickMs">tick blood - ms</span>
@@ -100,6 +114,7 @@ addEventListener('keydown', e => {
   if (keyBits[e.code]) { keys.add(e.code); e.preventDefault(); }
   if (e.code === 'KeyR') restartQueued = true;
   if (e.code === 'KeyP') paused = !paused;
+  if (e.code === 'KeyF') toggleFullscreen();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 for (const btn of document.querySelectorAll('[data-bit]')) {
@@ -110,6 +125,27 @@ for (const btn of document.querySelectorAll('[data-bit]')) {
   btn.addEventListener('pointercancel', off);
 }
 again.addEventListener('click', () => restartQueued = true);
+const fullscreenBtn = document.querySelector('#fullscreen');
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
+    } else {
+      const el = document.documentElement;
+      await (el.requestFullscreen?.({ navigationUI: 'hide' }) || el.webkitRequestFullscreen?.());
+      try { await screen.orientation?.lock?.('landscape'); } catch {}
+    }
+  } catch {}
+  syncFullscreenBtn();
+}
+function syncFullscreenBtn() {
+  const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  fullscreenBtn.textContent = active ? '⛶ keluar' : '⛶ layar penuh';
+}
+fullscreenBtn.addEventListener('click', toggleFullscreen);
+canvas.addEventListener('dblclick', toggleFullscreen);
+addEventListener('fullscreenchange', syncFullscreenBtn);
+addEventListener('webkitfullscreenchange', syncFullscreenBtn);
 function showOverlay(title, text, canRestart = false) {
   overlay.classList.add('show');
   overlayTitle.textContent = title;

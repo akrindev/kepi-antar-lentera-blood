@@ -39,6 +39,7 @@ cd 3d
 - Restart: R
 - Pause: P
 - Touch devices: on-screen direction pad and dash button
+- Fullscreen: the game fills the full viewport on desktop and mobile; use the layar penuh button, F key, or double-click for true fullscreen (with landscape lock where the browser allows it)
 
 ## Requirements
 
