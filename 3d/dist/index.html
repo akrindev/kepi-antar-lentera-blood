@@ -332,7 +332,7 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
   let inside = step(0.0, pos.x) * step(pos.x, 1.0) * step(0.0, pos.y) * step(pos.y, 1.0) * step(pos.z, 1.0);
   let uv = clamp(pos.xy, vec2<f32>(0.001), vec2<f32>(0.999));
   let bias = max(0.0012 * (1.0 - nDotL), 0.00035);
-  let texel = 1.0 / 2048.0;
+  let texel = u.lantern.w;
   var sum = 0.0;
   for (var dy = -1; dy <= 1; dy++) {
     for (var dx = -1; dx <= 1; dx++) {
@@ -393,6 +393,10 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
   return vec4<f32>(color, 1.0);
 }`;
 
+const coarsePointer = matchMedia('(pointer: coarse)').matches;
+const quality = coarsePointer || Math.min(screen.width, screen.height) < 500
+  ? { name: 'mobile', dprCap: 1.5, shadowSize: 1024, msaa: 2 }
+  : { name: 'desktop', dprCap: 2, shadowSize: 2048, msaa: 4 };
 async function start() {
   if (!navigator.gpu) {
     showOverlay('webgpu belum tersedia', 'browser ini belum menyediakan webgpu. coba chrome atau edge versi terbaru di desktop, atau mainkan versi 2d pixel buffer yang sebelumnya.');
@@ -410,7 +414,7 @@ async function start() {
     showOverlay('error webgpu', String(event.error?.message || event.error));
   });
   const info = adapter.info || {};
-  document.querySelector('#gpu').textContent = `gpu ${info.description || info.device || info.vendor || 'webgpu'}`;
+  document.querySelector('#gpu').textContent = `gpu ${info.description || info.device || info.vendor || 'webgpu'} · ${quality.name}`;
   device.pushErrorScope('validation');
   device.pushErrorScope('out-of-memory');
   device.pushErrorScope('internal');
@@ -437,7 +441,7 @@ async function start() {
   const shaderErrors = compilation.messages.filter(m => m.type === 'error');
   if (shaderErrors.length) throw new Error(shaderErrors.map(m => `${m.lineNum}:${m.linePos} ${m.message}`).join('\n'));
   const uniformBuffer = device.createBuffer({ size: 160, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const shadowTexture = device.createTexture({ size: [2048, 2048], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const shadowTexture = device.createTexture({ size: [quality.shadowSize, quality.shadowSize], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const shadowSampler = device.createSampler({ compare: 'less' });
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [
@@ -473,7 +477,7 @@ async function start() {
     fragment: { module, entryPoint: 'fsMain', targets: [{ format }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
-    multisample: { count: 4 }
+    multisample: { count: quality.msaa }
   });
   const shadowBindGroupLayout = device.createBindGroupLayout({
     entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } }]
@@ -520,15 +524,15 @@ async function start() {
   let qaTexture = null;
   let qaDone = false;
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, quality.dprCap);
     const w = qaMode ? 800 : Math.max(1, Math.round(canvas.clientWidth * dpr));
     const h = qaMode ? 450 : Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w; canvas.height = h;
       depthTexture?.destroy();
-      depthTexture = device.createTexture({ size: [w,h], format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      depthTexture = device.createTexture({ size: [w,h], format: 'depth24plus', sampleCount: quality.msaa, usage: GPUTextureUsage.RENDER_ATTACHMENT });
       msaaTexture?.destroy();
-      msaaTexture = device.createTexture({ size: [w,h], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      msaaTexture = device.createTexture({ size: [w,h], format, sampleCount: quality.msaa, usage: GPUTextureUsage.RENDER_ATTACHMENT });
       if (qaMode) {
         qaTexture?.destroy();
         qaTexture = device.createTexture({ size: [w,h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
@@ -607,14 +611,14 @@ async function start() {
     const center = [camX, 0.4, camZ - 3.6];
     const viewProj = multiply(perspective(0.84, canvas.width / canvas.height, 0.1, 420), lookAt(eye, center, [0,1,0]));
     const moonDir = norm([0.45, 0.85, -0.35]);
-    const snap = 110 / 2048;
+    const snap = 110 / quality.shadowSize;
     const tx = Math.round(camX / snap) * snap, tz = Math.round(camZ / snap) * snap;
     const lightEye = [tx + moonDir[0] * 95, moonDir[1] * 95, tz + moonDir[2] * 95];
     const lightViewProj = multiply(ortho(-55, 55, -55, 55, 20, 190), lookAt(lightEye, [tx, 0, tz], [0, 1, 0]));
     const uniforms = new Float32Array(40);
     uniforms.set(viewProj, 0);
     uniforms.set([...eye, now / 1000], 16);
-    uniforms.set([s[11], 1.9, s[12], 1], 20);
+    uniforms.set([s[11], 1.9, s[12], 1 / quality.shadowSize], 20);
     uniforms.set(lightViewProj, 24);
     device.queue.writeBuffer(uniformBuffer, 0, uniforms);
 
