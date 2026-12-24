@@ -339,7 +339,7 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
       sum += textureSampleCompare(shadowMap, shadowSampler, uv + vec2<f32>(f32(dx), f32(dy)) * texel * 1.6, pos.z - bias);
     }
   }
-  return mix(1.0, mix(0.48, 1.0, sum / 9.0), inside);
+  return mix(1.0, mix(0.62, 1.0, sum / 9.0), inside);
 }
 @fragment fn fsMain(v: VSOut) -> @location(0) vec4<f32> {
   // procedural surface detail: two noise octaves perturb the normal like a normal map
@@ -381,7 +381,7 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
   let fogColor = mix(vec3<f32>(0.12, 0.26, 0.48), vec3<f32>(0.58, 0.50, 0.68), clamp(1.0 - v.world.y * 0.05, 0.0, 1.0) * 0.45);
   color = mix(color, fogColor, fog * 0.78);
   // ACES filmic tonemap with exposure, then gentle saturation
-  color *= 1.62;
+  color *= 1.95;
   color = clamp((color * (2.51 * color + vec3<f32>(0.03))) / (color * (2.43 * color + vec3<f32>(0.59)) + vec3<f32>(0.14)), vec3<f32>(0.0), vec3<f32>(1.0));
   let luma = dot(color, vec3<f32>(0.299, 0.587, 0.114));
   color = mix(vec3<f32>(luma), color, 1.10);
@@ -395,7 +395,7 @@ fn shadowFactor(pos: vec3<f32>, nDotL: f32) -> f32 {
 
 const coarsePointer = matchMedia('(pointer: coarse)').matches;
 const quality = coarsePointer || Math.min(screen.width, screen.height) < 500
-  ? { name: 'mobile', dprCap: 1.5, shadowSize: 1024, msaa: 2 }
+  ? { name: 'mobile', dprCap: 1.5, shadowSize: 1024, msaa: 1 }
   : { name: 'desktop', dprCap: 2, shadowSize: 2048, msaa: 4 };
 async function start() {
   if (!navigator.gpu) {
@@ -644,15 +644,19 @@ async function start() {
     }
     shadowPass.end();
     const pass = encoder.beginRenderPass({
-      colorAttachments: [{
+      colorAttachments: [quality.msaa > 1 ? {
         view: msaaTexture.createView(),
         resolveTarget: qaMode ? qaTexture.createView() : context.getCurrentTexture().createView(),
         clearValue: { r: 0.06, g: 0.18, b: 0.38, a: 1 },
         loadOp: 'clear', storeOp: 'discard'
+      } : {
+        view: qaMode ? qaTexture.createView() : context.getCurrentTexture().createView(),
+        clearValue: { r: 0.06, g: 0.18, b: 0.38, a: 1 },
+        loadOp: 'clear', storeOp: 'store'
       }],
       depthStencilAttachment: {
         view: depthTexture.createView(),
-        depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard'
+        depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: quality.msaa > 1 ? 'discard' : 'store'
       }
     });
     pass.setPipeline(pipeline);
